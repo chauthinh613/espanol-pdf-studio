@@ -845,13 +845,93 @@
       setJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
     };
 
+
+    // IndexedDB helper to persist the actual last-opened PDF file across reloads
+    const pdfDB = {
+      open() {
+        return new Promise((resolve, reject) => {
+          if (!window.indexedDB) return reject(new Error('IndexedDB unavailable'));
+          const req = indexedDB.open('espanol_pdf_studio_db', 1);
+          req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains('files')) db.createObjectStore('files');
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      },
+      async saveLastPdf(name, buffer) {
+        try {
+          const db = await this.open();
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction('files', 'readwrite');
+            tx.objectStore('files').put({ name, buffer, savedAt: Date.now() }, 'last_pdf');
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+          });
+        } catch (err) {
+          console.warn('Could not cache PDF in IndexedDB:', err);
+        }
+      },
+      async loadLastPdf() {
+        try {
+          const db = await this.open();
+          return await new Promise((resolve, reject) => {
+            const tx = db.transaction('files', 'readonly');
+            const req = tx.objectStore('files').get('last_pdf');
+            req.onsuccess = () => resolve(req.result || null);
+            req.onerror = () => reject(req.error);
+          });
+        } catch {
+          return null;
+        }
+      }
+    };
+
+    function saveChatHistory() {
+      // Save up to last 60 messages; omit heavy base64 images so localStorage never overflows
+      const slim = state.messages
+        .filter(m => !m.streaming)
+        .slice(-60)
+        .map(m => ({
+          role: m.role,
+          content: m.content || '',
+          contextText: m.contextText || '',
+          model: m.model || '',
+          isError: Boolean(m.isError),
+          hadImage: Boolean(m.imageDataUrl)
+        }));
+      storage.setJSON('es_chat_history', slim);
+    }
+
+    let _sessionTimer = null;
+    function saveSessionState() {
+      clearTimeout(_sessionTimer);
+      _sessionTimer = setTimeout(() => {
+        const leftPct = parseFloat($('leftPane')?.style.width) || 33.333;
+        const pdfAPct = parseFloat(panes.A?.el?.style.width) || 50;
+        storage.setJSON('es_session_state', {
+          splitPdf: state.splitPdf,
+          activePaneId: state.activePaneId,
+          leftTab: state.leftTab,
+          isDemoMode: state.isDemoMode,
+          leftPanePct: leftPct,
+          pdfAPct: pdfAPct,
+          pageA: panes.A?.currentPage || 1,
+          pageB: panes.B?.currentPage || 1,
+          scaleA: panes.A?.scale || 1.15,
+          scaleB: panes.B?.scale || 1.15
+        });
+      }, 150);
+    }
+
     // Core State
     const state = {
       apiKey: storage.get('es_groq_api_key', ''),
       model: storage.get('es_groq_model', 'openai/gpt-oss-120b'),
       customModel: storage.get('es_groq_custom_model', ''),
       systemPrompt: storage.get('es_system_prompt', DEFAULT_SYSTEM_PROMPT),
-      messages: [],
+      messages: storage.getJSON('es_chat_history', []),
       vocab: storage.getJSON('es_vocab_list', []),
       bookmarksByFile: storage.getJSON('es_pdf_bookmarks', {}),
       lastPageByFile: storage.getJSON('es_pdf_lastpage', {}),
@@ -1097,6 +1177,7 @@ Ejercicio: Elige SER o ESTAR:
       });
       $('zoomLabel').textContent = Math.round(getActivePane().scale * 100) + '%';
       updateBookmarkIcon();
+      saveSessionState();
     }
     panes.A.el.addEventListener('pointerdown', () => setActivePane('A'));
     panes.B.el.addEventListener('pointerdown', () => setActivePane('B'));
@@ -1282,6 +1363,7 @@ Ejercicio: Elige SER o ESTAR:
       if (pane.id === state.activePaneId) {
         updateBookmarkIcon();
       }
+      saveSessionState();
     }
 
     // Detect current visible page on continuous scroll
@@ -1335,13 +1417,19 @@ Ejercicio: Elige SER o ESTAR:
     setupPaneScrollSync(panes.B);
 
     // Load real PDF file
-    async function loadPdfFile(file) {
+    async function loadPdfFile(file, restoreOpts = null) {
       if (!file || !window.pdfjsLib) return;
       try {
-        const buffer = await file.arrayBuffer();
-        const doc = await pdfjsLib.getDocument({ data: buffer }).promise;
+        const buffer = restoreOpts?.buffer ? restoreOpts.buffer : await file.arrayBuffer();
+        const fileName = restoreOpts?.name ? restoreOpts.name : file.name;
+        const bufferCopy = buffer.slice(0);
+        // Pass a copy to pdf.js because pdf.js may transfer/detach the buffer
+        const doc = await pdfjsLib.getDocument({ data: buffer.slice(0) }).promise;
+        if (!restoreOpts?.fromCache) {
+          pdfDB.saveLastPdf(fileName, bufferCopy);
+        }
         state.pdfDoc = doc;
-        state.pdfName = file.name;
+        state.pdfName = fileName;
         state.isDemoMode = false;
         state.totalPages = doc.numPages;
 
@@ -1350,7 +1438,7 @@ Ejercicio: Elige SER o ESTAR:
         state.basePageWidth = vp1.width;
         state.basePageHeight = vp1.height;
 
-        const savedPage = state.lastPageByFile[file.name];
+        const savedPage = restoreOpts?.pageA || state.lastPageByFile[fileName];
         const startPage = (savedPage && savedPage >= 1 && savedPage <= doc.numPages) ? savedPage : 1;
 
         $('emptyPdfState').classList.add('hidden');
@@ -1361,18 +1449,33 @@ Ejercicio: Elige SER o ESTAR:
 
         // Auto fit width nicely for Pane A
         const availA = Math.max(300, panes.A.viewport.clientWidth - 40);
-        panes.A.scale = Math.max(0.65, Math.min(1.8, +(availA / vp1.width).toFixed(2)));
-        panes.B.scale = Math.max(0.65, Math.min(1.5, +(panes.A.scale * 0.9).toFixed(2)));
+        panes.A.scale = restoreOpts?.scaleA ? restoreOpts.scaleA : Math.max(0.65, Math.min(1.8, +(availA / vp1.width).toFixed(2)));
+        panes.B.scale = restoreOpts?.scaleB ? restoreOpts.scaleB : Math.max(0.65, Math.min(1.5, +(panes.A.scale * 0.9).toFixed(2)));
+
+        if (restoreOpts?.splitPdf) {
+          state.splitPdf = true;
+          $('pdfResizer').classList.remove('hidden');
+          $('pdfPaneB').classList.remove('hidden');
+          $('paneHeaderA').classList.remove('hidden');
+          const pctA = Math.max(22, Math.min(78, restoreOpts.pdfAPct || 50));
+          panes.A.el.style.width = `${pctA}%`;
+          panes.B.el.style.width = `${100 - pctA}%`;
+          $('splitPdfLabel').textContent = '1 khung PDF';
+          $('toggleSplitPdfBtn').classList.add('bg-orange-50', 'border-orange-300', 'text-[#C2410C]');
+          $('toggleSplitPdfBtn').classList.remove('bg-white', 'border-[#E5E1D8]', 'text-slate-700');
+        }
 
         buildPanePages(panes.A, startPage);
         if (state.splitPdf) {
-          buildPanePages(panes.B, Math.min(doc.numPages, startPage + 1));
+          const startB = restoreOpts?.pageB ? Math.max(1, Math.min(doc.numPages, restoreOpts.pageB)) : Math.min(doc.numPages, startPage + 1);
+          buildPanePages(panes.B, startB);
         }
 
-        setActivePane('A');
+        setActivePane(restoreOpts?.activePaneId === 'B' && state.splitPdf ? 'B' : 'A');
         setMode('select');
         renderBookmarks();
-        showToast(`Đã mở "${file.name}" (${doc.numPages} trang)`);
+        saveSessionState();
+        showToast(restoreOpts?.fromCache ? `Đã khôi phục "${fileName}" (trang ${startPage})` : `Đã mở "${fileName}" (${doc.numPages} trang)`);
       } catch (err) {
         showToast('Không thể đọc file PDF: ' + (err.message || 'File có thể bị lỗi/mã hóa'));
       }
@@ -1436,6 +1539,7 @@ Ejercicio: Elige SER o ESTAR:
         setActivePane('A');
       }
       refreshIcons();
+      saveSessionState();
     }
 
     $('toggleSplitPdfBtn').addEventListener('click', () => setSplitPdf(!state.splitPdf));
@@ -1448,6 +1552,7 @@ Ejercicio: Elige SER o ESTAR:
       $('zoomLabel').textContent = Math.round(pane.scale * 100) + '%';
       const keepPage = pane.currentPage;
       buildPanePages(pane, keepPage);
+      saveSessionState();
     }
 
     $('zoomInBtn').addEventListener('click', () => applyZoomToPane(getActivePane(), getActivePane().scale + 0.15));
@@ -1718,7 +1823,7 @@ Ejercicio: Elige SER o ESTAR:
           return `
             <div class="flex flex-col items-end gap-1">
               <div class="max-w-[92%] bg-[#C2410C] text-white rounded-2xl rounded-tr-sm px-3.5 py-2.5 text-[13px] leading-relaxed shadow-sm">
-                ${m.imageDataUrl ? `<img src="${m.imageDataUrl}" class="max-h-36 rounded-lg mb-2 bg-white border border-orange-300 object-contain cursor-pointer" data-preview-idx="${idx}">` : ''}
+                ${m.imageDataUrl ? `<img src="${m.imageDataUrl}" class="max-h-36 rounded-lg mb-2 bg-white border border-orange-300 object-contain cursor-pointer" data-preview-idx="${idx}">` : (m.hadImage ? `<div class="mb-1.5 text-[10px] italic opacity-80">[Ảnh cap từ phiên trước]</div>` : '')}
                 ${m.contextText ? `<div class="mb-2 text-[11px] bg-black/15 rounded-lg px-2 py-1.5 whitespace-pre-wrap max-h-28 overflow-y-auto border border-white/15">${escapeHtml(m.contextText)}</div>` : ''}
                 <div class="whitespace-pre-wrap">${escapeHtml(m.content)}</div>
               </div>
@@ -1886,6 +1991,7 @@ Ejercicio: Elige SER o ESTAR:
       });
       if (customPrompt === null) $('chatInput').value = '';
       clearAttachment();
+      saveChatHistory();
 
       const assistantMsg = { role: 'assistant', content: '', model: activeModel, streaming: true, isError: false };
       state.messages.push(assistantMsg);
@@ -1950,6 +2056,7 @@ Ejercicio: Elige SER o ESTAR:
         state.isGenerating = false;
         $('sendBtn').disabled = false;
         renderChat();
+        saveChatHistory();
       }
     }
 
@@ -1974,7 +2081,7 @@ Ejercicio: Elige SER o ESTAR:
     $('chatInput').addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); sendChatMessage(); }
     });
-    $('clearChatBtn').addEventListener('click', () => { state.messages = []; renderChat(); showToast('Đã xóa đoạn chat'); });
+    $('clearChatBtn').addEventListener('click', () => { state.messages = []; saveChatHistory(); renderChat(); showToast('Đã xóa đoạn chat'); });
 
     $('toggleAccentBtn').addEventListener('click', () => $('accentBar').classList.toggle('hidden'));
     document.querySelectorAll('.es-char').forEach(btn => {
@@ -2069,6 +2176,7 @@ Ejercicio: Elige SER o ESTAR:
         ? 'left-tab px-3 py-1.5 text-xs font-semibold rounded-t-lg border-b-2 border-[#C2410C] text-[#C2410C] flex items-center gap-1.5'
         : 'left-tab px-3 py-1.5 text-xs font-medium rounded-t-lg border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-1.5';
       if (!isChat) renderVocab();
+      saveSessionState();
     }
     $('tabChatBtn').addEventListener('click', () => switchLeftTab('chat'));
     $('tabVocabBtn').addEventListener('click', () => switchLeftTab('vocab'));
@@ -2129,8 +2237,9 @@ Ejercicio: Elige SER o ESTAR:
         dragging = false;
         handleEl.classList.remove('dragging');
         document.body.style.userSelect = '';
+        saveSessionState();
       });
-      handleEl.addEventListener('dblclick', onDoubleClick);
+      handleEl.addEventListener('dblclick', () => { onDoubleClick(); saveSessionState(); });
     }
 
     wireHorizontalResizer($('resizer'), $('workspace'), $('leftPane'), $('rightPane'), 20, 60, () => {
@@ -2246,14 +2355,44 @@ Ejercicio: Elige SER o ESTAR:
       }
     });
 
-    // Init
+    // Init & Restore full previous session
+    async function restorePreviousSession() {
+      const saved = storage.getJSON('es_session_state', null);
+      if (saved) {
+        if (saved.leftPanePct && window.innerWidth > 768) {
+          const lp = Math.max(20, Math.min(60, saved.leftPanePct));
+          $('leftPane').style.width = `${lp}%`;
+          $('rightPane').style.width = `${100 - lp}%`;
+        }
+        if (saved.leftTab === 'vocab') switchLeftTab('vocab');
+      }
+
+      const cachedPdf = await pdfDB.loadLastPdf();
+      if (cachedPdf && cachedPdf.buffer && cachedPdf.name && window.pdfjsLib) {
+        await loadPdfFile(null, {
+          name: cachedPdf.name,
+          buffer: cachedPdf.buffer,
+          fromCache: true,
+          pageA: saved?.pageA,
+          pageB: saved?.pageB,
+          scaleA: saved?.scaleA,
+          scaleB: saved?.scaleB,
+          splitPdf: Boolean(saved?.splitPdf),
+          pdfAPct: saved?.pdfAPct,
+          activePaneId: saved?.activePaneId
+        });
+      } else if (saved?.isDemoMode) {
+        loadDemoPage();
+      }
+    }
+
     updateApiBadge();
     renderChat();
     renderVocab();
     refreshIcons();
+    restorePreviousSession();
   </script>
   <script>
-    // PWA Service Worker & Install prompt
     let deferredInstallPrompt = null;
     const installBtn = document.getElementById('installPwaBtn');
 
