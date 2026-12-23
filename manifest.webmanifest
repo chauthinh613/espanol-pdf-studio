@@ -1,0 +1,32 @@
+{
+  "name": "EspañolPDF Studio",
+  "short_name": "EspañolPDF",
+  "description": "Đọc giáo trình tiếng Tây Ban Nha PDF (chia đôi 2 trang, lướt dọc mượt) kết hợp gia sư Groq AI (openai/gpt-oss-120b), cap vùng OCR và sổ tay Anki.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F1EFEA",
+  "theme_color": "#C2410C",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

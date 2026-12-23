@@ -1,0 +1,2294 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EspañolPDF Studio — Học tiếng Tây Ban Nha với PDF & Groq AI</title>
+  <meta name="theme-color" content="#C2410C">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="EspañolPDF">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-canvas: #F1EFEA;
+      --surface: #FFFFFF;
+      --surface-subtle: #F8F7F4;
+      --border: #E5E1D8;
+      --border-strong: #D1CBC0;
+      --ink: #1E293B;
+      --ink-muted: #64748B;
+      --accent: #C2410C;
+      --accent-hover: #9A3412;
+      --accent-soft: #FFF7ED;
+      --accent-border: #FDBA74;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      height: 100%;
+      margin: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--ink);
+      background: var(--bg-canvas);
+      overflow: hidden;
+    }
+
+    /* Scrollbars */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94A3B8;
+    }
+
+    /* Resizer handles */
+    .resizer {
+      width: 7px;
+      background: var(--border);
+      cursor: col-resize;
+      position: relative;
+      flex-shrink: 0;
+      transition: background 0.15s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+      touch-action: none;
+      z-index: 20;
+    }
+    .resizer:hover, .resizer.dragging {
+      background: var(--accent);
+    }
+    .resizer-grip {
+      width: 2px;
+      height: 36px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.85);
+      pointer-events: none;
+    }
+    .resizer:not(:hover):not(.dragging) .resizer-grip {
+      background: #94A3B8;
+    }
+
+    /* PDF Pane active highlight in split mode */
+    .pdf-pane {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      min-width: 180px;
+      min-height: 0;
+      height: 100%;
+      background: #EAE6DE;
+      overflow: hidden;
+      transition: box-shadow 0.15s ease;
+    }
+    .pdf-pane.is-split-active {
+      box-shadow: inset 0 0 0 2px rgba(194, 65, 12, 0.45);
+    }
+
+    /* PDF.js Page Wrapper & Text Layer */
+    .pdf-page-slot {
+      position: relative;
+      background: #FFFFFF;
+      box-shadow: 0 5px 18px rgba(15, 23, 42, 0.11), 0 1px 3px rgba(15, 23, 42, 0.08);
+      border-radius: 4px;
+      margin: 0 auto 18px auto;
+      overflow: hidden;
+      user-select: text;
+      flex-shrink: 0;
+    }
+    .pdf-page-slot canvas {
+      display: block;
+    }
+    .pdf-page-placeholder-label {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #94A3B8;
+      font-size: 13px;
+      font-weight: 500;
+      pointer-events: none;
+    }
+    .pdf-page-badge {
+      position: absolute;
+      top: 8px;
+      right: 10px;
+      background: rgba(15, 23, 42, 0.55);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 600;
+      padding: 2px 6px;
+      border-radius: 999px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+      z-index: 5;
+    }
+    .pdf-page-slot:hover .pdf-page-badge {
+      opacity: 1;
+    }
+
+    .textLayer {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      opacity: 0.28;
+      line-height: 1;
+      text-size-adjust: none;
+      transform-origin: 0 0;
+      pointer-events: auto;
+    }
+    .textLayer span,
+    .textLayer br {
+      color: transparent;
+      position: absolute;
+      white-space: pre;
+      cursor: text;
+      transform-origin: 0% 0%;
+    }
+    .textLayer ::selection {
+      background: rgba(234, 88, 12, 0.35);
+    }
+
+    /* Snip overlay */
+    .pane-snip-overlay {
+      position: absolute;
+      inset: 0;
+      cursor: crosshair;
+      z-index: 35;
+      background: rgba(15, 23, 42, 0.06);
+      user-select: none;
+      touch-action: none;
+    }
+    .snip-box {
+      position: absolute;
+      border: 2px dashed var(--accent);
+      background: rgba(194, 65, 12, 0.12);
+      box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.28);
+      pointer-events: none;
+    }
+
+    /* Floating page control pill near the A4 page */
+    .floating-nav-pill {
+      position: absolute;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 25;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      border: 1px solid #D1CBC0;
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.14);
+      border-radius: 999px;
+      padding: 4px 6px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    /* Markdown inside AI chat */
+    .md-content p {
+      margin: 0 0 0.55rem 0;
+      line-height: 1.55;
+    }
+    .md-content p:last-child {
+      margin-bottom: 0;
+    }
+    .md-content ul, .md-content ol {
+      margin: 0.35rem 0 0.55rem 1.25rem;
+      padding: 0;
+    }
+    .md-content ul {
+      list-style: disc;
+    }
+    .md-content ol {
+      list-style: decimal;
+    }
+    .md-content li {
+      margin-bottom: 0.22rem;
+      line-height: 1.5;
+    }
+    .md-content strong {
+      font-weight: 600;
+      color: #0F172A;
+    }
+    .md-content em {
+      font-style: italic;
+    }
+    .md-content code {
+      background: #F1F5F9;
+      padding: 0.1rem 0.35rem;
+      border-radius: 4px;
+      font-size: 0.85em;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #9A3412;
+    }
+    .md-content pre {
+      background: #0F172A;
+      color: #F8FAFC;
+      padding: 0.7rem;
+      border-radius: 8px;
+      overflow-x: auto;
+      font-size: 0.82rem;
+      margin: 0.5rem 0;
+    }
+    .md-content pre code {
+      background: transparent;
+      color: inherit;
+      padding: 0;
+    }
+    .md-content table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 0.5rem 0;
+      font-size: 0.82rem;
+      display: block;
+      overflow-x: auto;
+    }
+    .md-content th, .md-content td {
+      border: 1px solid #E2E8F0;
+      padding: 0.35rem 0.55rem;
+      text-align: left;
+    }
+    .md-content th {
+      background: #F8FAFC;
+      font-weight: 600;
+    }
+    .md-content blockquote {
+      border-left: 3px solid var(--accent);
+      padding-left: 0.7rem;
+      margin: 0.45rem 0;
+      color: #475569;
+      background: #FFF7ED;
+      padding-top: 0.25rem;
+      padding-bottom: 0.25rem;
+      border-radius: 0 6px 6px 0;
+    }
+    .md-content h3, .md-content h4 {
+      font-weight: 600;
+      font-size: 0.92rem;
+      margin: 0.65rem 0 0.3rem 0;
+      color: #0F172A;
+    }
+
+    /* Demo PDF paper text selection */
+    .demo-selectable {
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    .demo-selectable ::selection {
+      background: rgba(234, 88, 12, 0.28);
+    }
+
+    /* Hide scrollbar on chip row */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Mobile layout switching */
+    @media (max-width: 768px) {
+      .desktop-resizer {
+        display: none !important;
+      }
+      .pane-hidden-mobile {
+        display: none !important;
+      }
+      #leftPane, #rightPane {
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+      }
+      #pdfSplitContainer {
+        flex-direction: column;
+      }
+      #pdfResizer {
+        display: none !important;
+      }
+      .pdf-pane {
+        width: 100% !important;
+      }
+    }
+
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.2; }
+    }
+    .typing-dot {
+      animation: blink 1s infinite;
+    }
+  </style>
+</head>
+<body class="h-screen flex flex-col">
+
+  <!-- Top App Bar -->
+  <header class="h-12 bg-white border-b border-[#E5E1D8] px-3 flex items-center justify-between gap-2 shrink-0 z-30">
+    <div class="flex items-center gap-2 min-w-0">
+      <div class="w-7 h-7 rounded-lg bg-[#C2410C] text-white flex items-center justify-center shrink-0 shadow-sm">
+        <i data-lucide="book-open" class="w-4 h-4"></i>
+      </div>
+      <div class="min-w-0 leading-tight">
+        <div class="font-semibold text-sm text-slate-900 truncate flex items-center gap-1.5">
+          EspañolPDF Studio
+          <span class="hidden sm:inline-block text-[10px] font-medium px-1.5 py-0.5 rounded bg-orange-50 text-[#C2410C] border border-orange-200">Groq AI</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mobile Pane Switcher -->
+    <div class="flex md:hidden items-center bg-stone-100 rounded-lg p-0.5 shrink-0">
+      <button id="mobileTabChat" class="px-2.5 py-1 text-xs font-medium rounded-md bg-white text-slate-900 shadow-sm">AI Chat</button>
+      <button id="mobileTabPdf" class="px-2.5 py-1 text-xs font-medium rounded-md text-slate-600">Giáo trình</button>
+    </div>
+
+    <div class="flex items-center gap-1.5 shrink-0">
+            <button id="installPwaBtn" title="Cài đặt EspañolPDF Studio như ứng dụng trên máy"
+        class="hidden flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-orange-50 border border-orange-200 text-[#C2410C] hover:bg-orange-100 transition">
+        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+        <span class="hidden sm:inline">Cài App</span>
+      </button>
+      <button id="openSettingsBtn" title="Cài đặt Groq API Key & Model"
+        class="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg border border-[#E5E1D8] hover:bg-stone-50 transition text-slate-700">
+        <span id="apiStatusDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+        <span id="activeModelLabel" class="hidden sm:inline font-mono text-[11px] max-w-[140px] truncate">openai/gpt-oss-120b</span>
+        <i data-lucide="settings" class="w-3.5 h-3.5 text-slate-500"></i>
+      </button>
+
+      <button id="resetSplitBtn" title="Đưa tỷ lệ về 1/3 – 2/3"
+        class="hidden md:flex items-center justify-center w-8 h-8 rounded-lg border border-[#E5E1D8] hover:bg-stone-50 text-slate-600 transition">
+        <i data-lucide="columns-2" class="w-3.5 h-3.5"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Resizable Workspace -->
+  <main id="workspace" class="flex-1 flex min-h-0 overflow-hidden relative">
+
+    <!-- LEFT PANE (Default 1/3): AI Chat + Vocab Notebook -->
+    <section id="leftPane" style="width: 33.333%;" class="flex flex-col bg-white min-w-[260px] h-full overflow-hidden">
+
+      <!-- Left Panel Tabs -->
+      <div class="flex items-center justify-between border-b border-[#E5E1D8] px-2 pt-1.5 bg-[#FAF9F7] shrink-0">
+        <div class="flex items-center gap-1">
+          <button id="tabChatBtn" class="left-tab px-3 py-1.5 text-xs font-semibold rounded-t-lg border-b-2 border-[#C2410C] text-[#C2410C] flex items-center gap-1.5">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+            Hỏi AI
+          </button>
+          <button id="tabVocabBtn" class="left-tab px-3 py-1.5 text-xs font-medium rounded-t-lg border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-1.5">
+            <i data-lucide="bookmark-check" class="w-3.5 h-3.5"></i>
+            Sổ tay
+            <span id="vocabCountBadge" class="text-[10px] px-1.5 py-0.2 rounded-full bg-stone-200 text-slate-700 font-semibold">0</span>
+          </button>
+        </div>
+
+        <div class="flex items-center gap-1 pb-1">
+          <button id="clearChatBtn" title="Xóa đoạn chat hiện tại" class="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-stone-200/60 transition">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- TAB 1: CHAT AI -->
+      <div id="chatView" class="flex-1 flex flex-col min-h-0">
+        <div id="chatMessages" class="flex-1 overflow-y-auto px-3 py-3 space-y-3 bg-[#FCFBF9]"></div>
+
+        <!-- Attached Context Preview Area -->
+        <div id="attachmentBar" class="hidden border-t border-[#E5E1D8] bg-orange-50/70 px-3 py-2 space-y-2 shrink-0">
+          <div class="flex items-center justify-between gap-2">
+            <span id="attachmentLabel" class="text-[11px] font-semibold text-[#C2410C] flex items-center gap-1">
+              <i data-lucide="paperclip" class="w-3 h-3"></i>
+              Ngữ cảnh đã đính kèm
+            </span>
+            <div class="flex items-center gap-1">
+              <button id="ocrTriggerBtn" class="hidden text-[10px] font-medium px-2 py-0.5 rounded bg-white border border-orange-300 text-[#C2410C] hover:bg-orange-100 transition flex items-center gap-1">
+                <i data-lucide="scan-text" class="w-3 h-3"></i>
+                Quét chữ (OCR)
+              </button>
+              <button id="sendToVisionBtn" class="hidden text-[10px] font-medium px-2 py-0.5 rounded bg-[#C2410C] text-white hover:bg-[#9A3412] transition flex items-center gap-1">
+                <i data-lucide="eye" class="w-3 h-3"></i>
+                Dùng Vision
+              </button>
+              <button id="clearAttachmentBtn" title="Gỡ đính kèm" class="p-0.5 text-slate-400 hover:text-rose-600 rounded">
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+
+          <div id="attachmentImgWrap" class="hidden flex items-start gap-2">
+            <img id="attachmentImg" src="" alt="Vùng đã cap" class="max-h-24 rounded border border-orange-200 bg-white object-contain cursor-pointer" title="Bấm để xem lớn">
+            <div class="text-[11px] text-slate-600 leading-snug">
+              <p id="snipHintText">Đang giữ ảnh vùng cap. Vì <span class="font-mono text-[10px]">gpt-oss-120b</span> chỉ đọc text, bạn có thể bấm <b>Quét chữ (OCR)</b> để lấy text hoặc chuyển qua <b>Vision (qwen3.8-27b)</b>.</p>
+              <div id="ocrStatus" class="hidden mt-1 text-[11px] text-[#C2410C] font-medium flex items-center gap-1">
+                <span class="typing-dot">●</span> <span id="ocrStatusText">Đang quét chữ...</span>
+              </div>
+            </div>
+          </div>
+
+          <textarea id="attachmentText" rows="2" placeholder="Nội dung trích từ sách (có thể sửa lại dấu nếu cần)..."
+            class="hidden w-full text-xs bg-white border border-orange-200 rounded-md px-2 py-1.5 text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#C2410C] resize-y"></textarea>
+        </div>
+
+        <!-- Quick Prompts + Accent Bar + Input -->
+        <div class="border-t border-[#E5E1D8] bg-white px-2.5 pt-2 pb-2.5 space-y-2 shrink-0">
+          <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+            <button data-prompt="hint" class="quick-prompt shrink-0 text-[11px] font-medium px-2 py-1 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition">💡 Gợi ý (chưa lộ đáp án)</button>
+            <button data-prompt="answer" class="quick-prompt shrink-0 text-[11px] font-medium px-2 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition">✅ Đáp án & giải thích</button>
+            <button data-prompt="lookup" class="quick-prompt shrink-0 text-[11px] font-medium px-2 py-1 rounded-full bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 transition">📖 Tra từ & chia ĐT</button>
+            <button data-prompt="sentences" class="quick-prompt shrink-0 text-[11px] font-medium px-2 py-1 rounded-full bg-violet-50 hover:bg-violet-100 text-violet-800 border border-violet-200 transition">✍️ Đặt câu mẫu</button>
+            <button data-prompt="grade" class="quick-prompt shrink-0 text-[11px] font-medium px-2 py-1 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 transition">🔍 Chấm câu mình làm</button>
+          </div>
+
+          <div id="accentBar" class="hidden flex items-center gap-1 flex-wrap">
+            <span class="text-[10px] text-slate-400 mr-0.5">Ký tự ES:</span>
+            <button type="button" class="es-char px-1.5 py-0.5 text-xs bg-stone-100 hover:bg-orange-100 hover:text-[#C2410C] rounded border border-stone-200 font-medium">á</button>
+            <button type="button" class="es-char px-1.5 py-0.5 text-xs bg-stone-100 hover:bg-orange-100 hover:text-[#C2410C] rounded border border-stone-200 font-medium">é</button>
+            <button type="button" class="es-char px-1.5 py-0.5 text-xs bg-stone-100 hover:bg-orange-100 hover:text-[#C2410C] rounded border border-stone-200 font-medium">í</button>
+            <button type="button" class="es-char px-1.5 py-0.5 text-xs bg-stone-100 hover:bg-orange-100 hover:text-[#C2410C] rounded border border-stone-200 font-medium">ó</button>
+            <button type="button" class="es-char px-1.5 py-0.5 text-xs bg-stone-100 hover:bg-orange-100 hover:text-[#C2410C] rounded border border-stone-200 font-medium">ú</button>
+            <button type="button" class="es-char px-1.5 py-0.5 text-xs bg-stone-100 hover:bg-orange-100 hover:text-[#C2410C] rounded border border-stone-200 font-medium">ü</button>
+            <button type="button" class="es-char px-1.5 py-0.5 text-xs bg-stone-100 hover:bg-orange-100 hover:text-[#C2410C] rounded border border-stone-200 font-medium">ñ</button>
+            <button type="button" class="es-char px-1.5 py-0.5 text-xs bg-stone-100 hover:bg-orange-100 hover:text-[#C2410C] rounded border border-stone-200 font-medium">¿</button>
+            <button type="button" class="es-char px-1.5 py-0.5 text-xs bg-stone-100 hover:bg-orange-100 hover:text-[#C2410C] rounded border border-stone-200 font-medium">¡</button>
+          </div>
+
+          <div class="flex items-end gap-1.5">
+            <div class="flex-1 relative">
+              <textarea id="chatInput" rows="2" placeholder="Hỏi AI về bài tập, từ vựng, hoặc nhờ đặt câu... (Ctrl+Enter gửi)"
+                class="w-full text-sm border border-[#E5E1D8] rounded-xl px-3 py-2 pr-8 focus:outline-none focus:ring-2 focus:ring-orange-200 focus:border-[#C2410C] resize-none bg-[#FCFBF9] leading-snug"></textarea>
+              <button id="toggleAccentBtn" title="Hiện/ẩn thanh dấu tiếng Tây Ban Nha"
+                class="absolute right-2 bottom-2 text-[11px] font-semibold px-1 py-0.5 rounded text-slate-400 hover:text-[#C2410C] hover:bg-orange-50">ñ</button>
+            </div>
+            <button id="sendBtn" title="Gửi câu hỏi"
+              class="h-10 w-10 rounded-xl bg-[#C2410C] hover:bg-[#9A3412] disabled:bg-stone-300 text-white flex items-center justify-center shrink-0 transition shadow-sm">
+              <i data-lucide="send" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: VOCAB NOTEBOOK -->
+      <div id="vocabView" class="hidden flex-1 flex flex-col min-h-0 bg-[#FCFBF9]">
+        <div class="p-2.5 border-b border-[#E5E1D8] bg-white space-y-2 shrink-0">
+          <div class="flex items-center gap-1.5">
+            <input id="vocabSearch" type="text" placeholder="Tìm từ, nghĩa, ghi chú..."
+              class="flex-1 text-xs border border-[#E5E1D8] rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#C2410C]">
+            <button id="exportAnkiBtn" title="Xuất file TSV để import vào Anki"
+              class="text-[11px] font-medium px-2.5 py-1.5 rounded-lg border border-[#E5E1D8] hover:bg-stone-50 text-slate-700 flex items-center gap-1 shrink-0">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i>
+              Xuất Anki
+            </button>
+          </div>
+          <form id="addVocabForm" class="grid grid-cols-12 gap-1.5">
+            <input id="vocabEsInput" type="text" required placeholder="Từ / cụm ES (VD: la mesa)"
+              class="col-span-5 text-xs border border-[#E5E1D8] rounded-lg px-2 py-1.5 focus:outline-none focus:border-[#C2410C]">
+            <input id="vocabViInput" type="text" required placeholder="Nghĩa / ghi chú VI"
+              class="col-span-5 text-xs border border-[#E5E1D8] rounded-lg px-2 py-1.5 focus:outline-none focus:border-[#C2410C]">
+            <button type="submit" class="col-span-2 text-xs font-semibold bg-[#C2410C] hover:bg-[#9A3412] text-white rounded-lg flex items-center justify-center">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+            </button>
+          </form>
+        </div>
+        <div id="vocabList" class="flex-1 overflow-y-auto p-2.5 space-y-2"></div>
+      </div>
+    </section>
+
+    <!-- DRAGGABLE MAIN RESIZER -->
+    <div id="resizer" class="resizer desktop-resizer" title="Kéo để chỉnh độ rộng • Bấm đúp để đưa về 1/3 – 2/3">
+      <div class="resizer-grip"></div>
+    </div>
+
+    <!-- RIGHT PANE (Default 2/3): PDF Viewer (Single or Split 2 Independent Panes) -->
+    <section id="rightPane" style="width: 66.667%;" class="flex-1 flex flex-col min-w-[320px] h-full bg-[#EAE6DE] overflow-hidden relative">
+
+      <!-- PDF Toolbar -->
+      <div class="h-11 bg-[#F8F7F4] border-b border-[#E5E1D8] px-2.5 flex items-center justify-between gap-2 shrink-0 overflow-x-auto no-scrollbar">
+        <div class="flex items-center gap-1.5 shrink-0">
+          <input id="pdfFileInput" type="file" accept="application/pdf,.pdf" class="hidden">
+          <button id="openPdfBtn" class="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-[#C2410C] hover:bg-[#9A3412] text-white shadow-sm transition">
+            <i data-lucide="folder-open" class="w-3.5 h-3.5"></i>
+            <span>Mở PDF</span>
+          </button>
+
+          <!-- Toggle Split PDF View -->
+          <button id="toggleSplitPdfBtn" title="Chia đôi vùng PDF để xem 2 trang khác nhau cùng lúc"
+            class="hidden flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-white border border-[#E5E1D8] hover:border-[#C2410C] hover:text-[#C2410C] text-slate-700 transition">
+            <i data-lucide="columns-2" class="w-3.5 h-3.5"></i>
+            <span id="splitPdfLabel">Chia đôi PDF</span>
+          </button>
+        </div>
+
+        <!-- Middle Actions: Select vs Snip + Send Active Page + Bookmark -->
+        <div id="pdfToolsWrap" class="hidden flex items-center gap-1.5 shrink-0">
+          <div class="flex items-center bg-stone-200/70 rounded-lg p-0.5">
+            <button id="modeSelectBtn" title="Chế độ tô chọn chữ"
+              class="px-2 py-1 text-[11px] font-medium rounded-md bg-white text-slate-900 shadow-sm flex items-center gap-1 transition">
+              <i data-lucide="mouse-pointer-2" class="w-3 h-3"></i>
+              <span class="hidden sm:inline">Chọn chữ</span>
+            </button>
+            <button id="modeSnipBtn" title="Chế độ cap / cắt vùng bất kỳ (phím S)"
+              class="px-2 py-1 text-[11px] font-medium rounded-md text-slate-600 hover:text-slate-900 flex items-center gap-1 transition">
+              <i data-lucide="crop" class="w-3 h-3"></i>
+              <span class="hidden sm:inline">Cap vùng</span>
+            </button>
+          </div>
+
+          <button id="sendPageTextBtn" title="Gửi toàn bộ chữ của trang đang chọn vào khung chat"
+            class="px-2 py-1.5 text-[11px] font-medium rounded-lg bg-white border border-[#E5E1D8] hover:border-[#C2410C] hover:text-[#C2410C] text-slate-700 flex items-center gap-1 transition">
+            <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+            <span class="hidden lg:inline">Gửi trang</span>
+          </button>
+
+          <button id="bookmarkPageBtn" title="Đánh dấu trang đang chọn"
+            class="p-1.5 rounded-lg bg-white border border-[#E5E1D8] hover:text-[#C2410C] text-slate-500 transition">
+            <i data-lucide="bookmark" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+
+        <!-- Zoom Controls (applies to active PDF pane) -->
+        <div id="zoomWrap" class="hidden flex items-center gap-1 shrink-0">
+          <button id="zoomOutBtn" title="Thu nhỏ khung đang chọn" class="p-1.5 rounded-lg hover:bg-stone-200 text-slate-600">
+            <i data-lucide="zoom-out" class="w-3.5 h-3.5"></i>
+          </button>
+          <span id="zoomLabel" class="text-[11px] font-medium text-slate-700 w-10 text-center">115%</span>
+          <button id="zoomInBtn" title="Phóng to khung đang chọn" class="p-1.5 rounded-lg hover:bg-stone-200 text-slate-600">
+            <i data-lucide="zoom-in" class="w-3.5 h-3.5"></i>
+          </button>
+          <button id="fitWidthBtn" title="Vừa chiều rộng khung đang chọn" class="p-1.5 rounded-lg hover:bg-stone-200 text-slate-600">
+            <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Bookmark strip -->
+      <div id="bookmarkStrip" class="hidden bg-[#FDFBF7] border-b border-[#E5E1D8] px-3 py-1 flex items-center gap-1.5 overflow-x-auto text-[11px] shrink-0">
+        <span class="text-slate-400 shrink-0 flex items-center gap-1"><i data-lucide="bookmark" class="w-3 h-3"></i> Đã lưu:</span>
+        <div id="bookmarkItems" class="flex items-center gap-1"></div>
+      </div>
+
+      <!-- Snip instruction banner -->
+      <div id="snipBanner" class="hidden bg-[#C2410C] text-white text-xs px-3 py-1.5 flex items-center justify-between shrink-0">
+        <span class="flex items-center gap-1.5">
+          <i data-lucide="crop" class="w-3.5 h-3.5"></i>
+          Kéo chuột trên khung PDF bất kỳ để cap một vùng. Bấm <b>Esc</b> để thoát.
+        </span>
+        <button id="cancelSnipBtn" class="text-[11px] bg-white/20 hover:bg-white/30 px-2 py-0.5 rounded font-medium">Xong</button>
+      </div>
+
+      <!-- Empty State / Dropzone -->
+      <div id="emptyPdfState" class="flex-1 flex items-center justify-center p-4 overflow-auto">
+        <div id="dropZone" class="max-w-md w-full bg-white border-2 border-dashed border-[#D1CBC0] hover:border-[#C2410C] rounded-2xl p-7 text-center shadow-sm transition cursor-pointer">
+          <div class="w-14 h-14 mx-auto rounded-2xl bg-orange-50 text-[#C2410C] flex items-center justify-center mb-4">
+            <i data-lucide="file-up" class="w-7 h-7"></i>
+          </div>
+          <h2 class="text-base font-semibold text-slate-900 mb-1.5">Mở giáo trình tiếng Tây Ban Nha (PDF)</h2>
+          <p class="text-xs text-slate-500 leading-relaxed mb-5">
+            Kéo thả file PDF vào đây hoặc bấm nút bên dưới. Hỗ trợ <b>lướt dọc liên tục</b> và <b>chia đôi xem 2 trang khác nhau cùng lúc</b>.
+          </p>
+          <div class="flex flex-col sm:flex-row items-center justify-center gap-2">
+            <button id="emptyOpenPdfBtn" type="button" class="w-full sm:w-auto px-4 py-2 text-xs font-semibold rounded-xl bg-[#C2410C] hover:bg-[#9A3412] text-white flex items-center justify-center gap-1.5 transition">
+              <i data-lucide="folder-open" class="w-4 h-4"></i>
+              Chọn file PDF
+            </button>
+            <button id="loadDemoBtn" type="button" class="w-full sm:w-auto px-4 py-2 text-xs font-semibold rounded-xl bg-stone-100 hover:bg-stone-200 text-slate-800 flex items-center justify-center gap-1.5 transition">
+              <i data-lucide="sparkles" class="w-4 h-4 text-[#C2410C]"></i>
+              Xem trang mẫu A1
+            </button>
+          </div>
+          <div class="mt-5 pt-4 border-t border-stone-100 text-[11px] text-slate-400 flex items-center justify-center gap-3 flex-wrap">
+            <span>• Lướt dọc mượt</span>
+            <span>• Chia đôi 2 trang</span>
+            <span>• Cap vùng + OCR</span>
+            <span>• Sổ tay Anki</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Active PDF Split Container (holds Pane A, optional Resizer, optional Pane B) -->
+      <div id="pdfSplitContainer" class="hidden flex-1 flex min-h-0 overflow-hidden relative">
+
+        <!-- PDF PANE A -->
+        <div id="pdfPaneA" data-pane="A" style="width: 100%;" class="pdf-pane">
+          <!-- Mini header (shown only in split mode) -->
+          <div id="paneHeaderA" class="hidden h-7 px-2.5 bg-[#F3F0EA] border-b border-[#E5E1D8] flex items-center justify-between text-[11px] shrink-0">
+            <span class="font-semibold text-slate-700 flex items-center gap-1">
+              <span class="w-2 h-2 rounded-full bg-[#C2410C]" id="paneDotA"></span>
+              Khung trái
+            </span>
+            <button id="paneSendA" class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-white border border-[#E5E1D8] hover:border-[#C2410C] hover:text-[#C2410C] text-slate-600">
+              Gửi trang này
+            </button>
+          </div>
+
+          <div id="paneViewportA" class="flex-1 overflow-auto px-3 sm:px-5 pt-4 pb-20 relative">
+            <div id="panePagesA" class="flex flex-col items-center"></div>
+          </div>
+
+          <!-- Snip Overlay for Pane A -->
+          <div id="paneSnipOverlayA" class="pane-snip-overlay hidden">
+            <div id="paneSnipBoxA" class="snip-box hidden"></div>
+          </div>
+
+          <!-- Floating Nav Pill right below the A4 view -->
+          <div class="floating-nav-pill">
+            <button id="prevBtnA" title="Trang trước" class="p-1.5 rounded-full hover:bg-stone-100 disabled:opacity-35 text-slate-700 transition">
+              <i data-lucide="chevron-up" class="w-4 h-4"></i>
+            </button>
+            <div class="flex items-center gap-1 px-1">
+              <input id="pageInputA" type="number" min="1" value="1"
+                class="w-11 text-center text-xs font-semibold bg-stone-50 border border-[#E5E1D8] rounded-md py-0.5 focus:outline-none focus:border-[#C2410C]">
+              <span class="text-xs text-slate-400">/</span>
+              <span id="pageTotalA" class="text-xs font-medium text-slate-600 pr-0.5">1</span>
+            </div>
+            <button id="nextBtnA" title="Trang sau" class="p-1.5 rounded-full hover:bg-stone-100 disabled:opacity-35 text-slate-700 transition">
+              <i data-lucide="chevron-down" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- RESIZER BETWEEN PDF PANE A & B -->
+        <div id="pdfResizer" class="hidden resizer" title="Kéo để chỉnh độ rộng 2 khung PDF • Bấm đúp để chia đều 50/50">
+          <div class="resizer-grip"></div>
+        </div>
+
+        <!-- PDF PANE B (Second Independent View) -->
+        <div id="pdfPaneB" data-pane="B" style="width: 50%;" class="hidden pdf-pane">
+          <div id="paneHeaderB" class="h-7 px-2.5 bg-[#F3F0EA] border-b border-[#E5E1D8] flex items-center justify-between text-[11px] shrink-0">
+            <span class="font-semibold text-slate-700 flex items-center gap-1">
+              <span class="w-2 h-2 rounded-full bg-stone-400" id="paneDotB"></span>
+              Khung phải
+            </span>
+            <div class="flex items-center gap-1">
+              <button id="paneSendB" class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-white border border-[#E5E1D8] hover:border-[#C2410C] hover:text-[#C2410C] text-slate-600">
+                Gửi trang này
+              </button>
+              <button id="closeSplitPdfBtn" title="Đóng khung phải" class="p-0.5 rounded hover:bg-stone-200 text-slate-500">
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+
+          <div id="paneViewportB" class="flex-1 overflow-auto px-3 sm:px-5 pt-4 pb-20 relative">
+            <div id="panePagesB" class="flex flex-col items-center"></div>
+          </div>
+
+          <!-- Snip Overlay for Pane B -->
+          <div id="paneSnipOverlayB" class="pane-snip-overlay hidden">
+            <div id="paneSnipBoxB" class="snip-box hidden"></div>
+          </div>
+
+          <!-- Floating Nav Pill for Pane B -->
+          <div class="floating-nav-pill">
+            <button id="prevBtnB" title="Trang trước" class="p-1.5 rounded-full hover:bg-stone-100 disabled:opacity-35 text-slate-700 transition">
+              <i data-lucide="chevron-up" class="w-4 h-4"></i>
+            </button>
+            <div class="flex items-center gap-1 px-1">
+              <input id="pageInputB" type="number" min="1" value="1"
+                class="w-11 text-center text-xs font-semibold bg-stone-50 border border-[#E5E1D8] rounded-md py-0.5 focus:outline-none focus:border-[#C2410C]">
+              <span class="text-xs text-slate-400">/</span>
+              <span id="pageTotalB" class="text-xs font-medium text-slate-600 pr-0.5">1</span>
+            </div>
+            <button id="nextBtnB" title="Trang sau" class="p-1.5 rounded-full hover:bg-stone-100 disabled:opacity-35 text-slate-700 transition">
+              <i data-lucide="chevron-down" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </section>
+  </main>
+
+  <!-- Floating Selection Quick-Action Popover -->
+  <div id="selectionPopover" class="hidden fixed z-50 bg-slate-900 text-white rounded-xl shadow-xl p-1 flex items-center gap-0.5 text-[11px] font-medium">
+    <button data-sel="attach" class="px-2 py-1.5 rounded-lg hover:bg-slate-700 flex items-center gap-1">
+      <i data-lucide="message-square-plus" class="w-3.5 h-3.5 text-orange-400"></i> Chat
+    </button>
+    <button data-sel="lookup" class="px-2 py-1.5 rounded-lg hover:bg-slate-700 flex items-center gap-1">
+      📖 Tra từ
+    </button>
+    <button data-sel="hint" class="px-2 py-1.5 rounded-lg hover:bg-slate-700 flex items-center gap-1">
+      💡 Gợi ý
+    </button>
+    <button data-sel="sentences" class="px-2 py-1.5 rounded-lg hover:bg-slate-700 flex items-center gap-1">
+      ✍️ Đặt câu
+    </button>
+    <button data-sel="speak" title="Đọc tiếng Tây Ban Nha" class="px-2 py-1.5 rounded-lg hover:bg-slate-700 flex items-center">
+      <i data-lucide="volume-2" class="w-3.5 h-3.5 text-sky-300"></i>
+    </button>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-[#E5E1D8] overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-[#E5E1D8] flex items-center justify-between bg-[#FAF9F7]">
+        <div class="flex items-center gap-2">
+          <i data-lucide="key-round" class="w-4 h-4 text-[#C2410C]"></i>
+          <h3 class="font-semibold text-sm text-slate-900">Cài đặt Groq API & Trợ lý AI</h3>
+        </div>
+        <button id="closeSettingsBtn" class="p-1 rounded-lg hover:bg-stone-200 text-slate-500">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4 text-xs">
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Groq API Key</label>
+          <div class="flex items-center gap-1.5">
+            <input id="apiKeyInput" type="password" placeholder="gsk_..."
+              class="flex-1 font-mono text-xs border border-[#E5E1D8] rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-orange-200 focus:border-[#C2410C]">
+            <button id="toggleKeyVisBtn" type="button" class="px-2.5 py-2 rounded-lg border border-[#E5E1D8] hover:bg-stone-50 text-slate-600">
+              <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-500 mt-1">
+            Key chỉ lưu cục bộ trên trình duyệt này (`localStorage`). Lấy key miễn phí tại <a href="https://console.groq.com/keys" target="_blank" rel="noopener" class="text-[#C2410C] underline">console.groq.com/keys</a>.
+          </p>
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Model chính</label>
+          <select id="modelSelect" class="w-full text-xs border border-[#E5E1D8] rounded-lg px-3 py-2 bg-white focus:outline-none focus:border-[#C2410C]">
+            <option value="openai/gpt-oss-120b">openai/gpt-oss-120b — Mặc định (Text, cực nhanh & thông minh)</option>
+            <option value="openai/gpt-oss-20b">openai/gpt-oss-20b — Siêu nhanh (Text, tiết kiệm quota)</option>
+            <option value="qwen/qwen3.8-27b">qwen/qwen3.8-27b — Có Vision (đọc thẳng ảnh cap màn hình)</option>
+            <option value="custom">Tùy chỉnh model ID khác...</option>
+          </select>
+          <input id="customModelInput" type="text" placeholder="Nhập model ID trên Groq..."
+            class="hidden mt-2 w-full font-mono text-xs border border-[#E5E1D8] rounded-lg px-3 py-2 focus:outline-none focus:border-[#C2410C]">
+          <p class="text-[11px] text-slate-500 mt-1">
+            Lưu ý: <span class="font-mono">openai/gpt-oss-120b</span> là model thuần văn bản. Khi bạn <b>Cap vùng</b>, app sẽ tự gợi ý <b>Quét chữ (OCR)</b> hoặc gửi tạm ảnh qua model Vision.
+          </p>
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Trình độ / Hướng dẫn hệ thống (System Prompt)</label>
+          <textarea id="systemPromptInput" rows="3"
+            class="w-full text-xs border border-[#E5E1D8] rounded-lg px-3 py-2 focus:outline-none focus:border-[#C2410C] resize-y"></textarea>
+        </div>
+
+        <div id="testApiResult" class="hidden rounded-lg px-3 py-2 text-[11px]"></div>
+
+        <div class="flex items-center justify-between pt-2 border-t border-stone-100">
+          <button id="testApiBtn" type="button" class="px-3 py-1.5 rounded-lg border border-[#E5E1D8] hover:bg-stone-50 font-medium text-slate-700">
+            Kiểm tra kết nối
+          </button>
+          <div class="flex items-center gap-2">
+            <button id="cancelSettingsBtn" type="button" class="px-3 py-1.5 rounded-lg text-slate-600 hover:bg-stone-100 font-medium">Đóng</button>
+            <button id="saveSettingsBtn" type="button" class="px-4 py-1.5 rounded-lg bg-[#C2410C] hover:bg-[#9A3412] text-white font-semibold">Lưu cài đặt</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Image Preview Modal -->
+  <div id="imgPreviewModal" class="hidden fixed inset-0 z-50 bg-slate-900/75 flex items-center justify-center p-4">
+    <div class="relative max-w-4xl max-h-[90vh]">
+      <img id="imgPreviewFull" src="" alt="Preview" class="max-w-full max-h-[85vh] rounded-xl shadow-2xl bg-white">
+      <button id="closeImgPreviewBtn" class="absolute -top-3 -right-3 w-8 h-8 rounded-full bg-white text-slate-800 shadow-lg flex items-center justify-center hover:bg-stone-100">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed bottom-16 left-1/2 -translate-x-1/2 z-[60] bg-slate-900 text-white text-xs font-medium px-4 py-2 rounded-full shadow-lg"></div>
+
+  <script>
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    const DEFAULT_SYSTEM_PROMPT = `Bạn là gia sư tiếng Tây Ban Nha thân thiện cho người Việt (trình độ sơ cấp A1–A2).
+- Luôn trả lời ngắn gọn, dễ hiểu bằng tiếng Việt.
+- Khi người dùng hỏi về bài tập: nếu được yêu cầu "gợi ý", tuyệt đối KHÔNG lộ đáp án ngay mà chỉ gợi ý quy tắc/từ khóa để tự làm.
+- Khi giải thích đáp án hoặc tra từ: ghi rõ giống (el/la), số ít/nhiều, cách chia động từ quan trọng và dấu trọng âm (á, é, í, ó, ú, ñ).
+- Khi đặt câu mẫu: viết câu tiếng Tây Ban Nha kèm nghĩa tiếng Việt bên cạnh.`;
+
+    const VISION_MODEL = 'qwen/qwen3.8-27b';
+    const $ = (id) => document.getElementById(id);
+
+    const storage = {
+      get(k, fallback = null) {
+        try { const v = localStorage.getItem(k); return v === null ? fallback : v; } catch { return fallback; }
+      },
+      set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+      getJSON(k, fallback) {
+        try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fallback; } catch { return fallback; }
+      },
+      setJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+    };
+
+    // Core State
+    const state = {
+      apiKey: storage.get('es_groq_api_key', ''),
+      model: storage.get('es_groq_model', 'openai/gpt-oss-120b'),
+      customModel: storage.get('es_groq_custom_model', ''),
+      systemPrompt: storage.get('es_system_prompt', DEFAULT_SYSTEM_PROMPT),
+      messages: [],
+      vocab: storage.getJSON('es_vocab_list', []),
+      bookmarksByFile: storage.getJSON('es_pdf_bookmarks', {}),
+      lastPageByFile: storage.getJSON('es_pdf_lastpage', {}),
+      pdfDoc: null,
+      pdfName: '',
+      basePageWidth: 612,
+      basePageHeight: 792,
+      isDemoMode: false,
+      totalPages: 1,
+      splitPdf: false,
+      activePaneId: 'A',
+      mode: 'select',
+      isGenerating: false,
+      attachment: { text: '', imageDataUrl: '', sourceLabel: '' },
+      lastSelectionText: '',
+      leftTab: 'chat'
+    };
+
+    // Independent Pane objects (A = Left, B = Right)
+    function createPaneObj(id) {
+      return {
+        id,
+        el: $('pdfPane' + id),
+        viewport: $('paneViewport' + id),
+        pagesEl: $('panePages' + id),
+        pageInput: $('pageInput' + id),
+        pageTotal: $('pageTotal' + id),
+        prevBtn: $('prevBtn' + id),
+        nextBtn: $('nextBtn' + id),
+        dotEl: $('paneDot' + id),
+        snipOverlay: $('paneSnipOverlay' + id),
+        snipBox: $('paneSnipBox' + id),
+        currentPage: 1,
+        scale: 1.15,
+        slots: new Map(), // pageNum -> { div, renderedScale, rendering, renderTask }
+        observer: null,
+        scrollTimer: null
+      };
+    }
+
+    const panes = {
+      A: createPaneObj('A'),
+      B: createPaneObj('B')
+    };
+
+    function getActivePane() {
+      return panes[state.activePaneId] || panes.A;
+    }
+
+    // Demo pages (instant preview before opening PDF)
+    const DEMO_PAGES = [
+      {
+        title: 'Unidad 2 · En la cafetería',
+        html: `
+          <div class="border-b-2 border-[#C2410C] pb-3 mb-5 flex items-center justify-between">
+            <div>
+              <div class="text-[11px] font-bold uppercase tracking-wider text-[#C2410C]">Español A1 · Trang mẫu 1 / 2</div>
+              <h1 class="text-xl font-bold text-slate-900 mt-0.5">Unidad 2: En la cafetería</h1>
+            </div>
+            <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-orange-50 text-[#C2410C] border border-orange-200">A1</span>
+          </div>
+          <div class="mb-6 bg-stone-50 border border-stone-200 rounded-xl p-4">
+            <h2 class="font-bold text-sm text-slate-900 mb-2">1. Lee el diálogo</h2>
+            <p class="text-sm leading-relaxed text-slate-800 space-y-1.5">
+              <span class="block"><b>Camarero:</b> ¡Buenos días! ¿Qué desea tomar?</span>
+              <span class="block"><b>Lucía:</b> Hola, quiero un café con leche y una tostada con tomate, por favor.</span>
+              <span class="block"><b>Camarero:</b> ¿Algo más?</span>
+              <span class="block"><b>Lucía:</b> Sí, ¿tiene zumo de naranja natural?</span>
+              <span class="block"><b>Camarero:</b> Lo siento, hoy no tenemos zumo, pero tenemos agua mineral y té frío.</span>
+              <span class="block"><b>Lucía:</b> Vale, entonces solo un vaso de agua. ¿Cuánto es?</span>
+              <span class="block"><b>Camarero:</b> Son tres euros con cincuenta céntimos.</span>
+            </p>
+          </div>
+          <div class="mb-6">
+            <h2 class="font-bold text-sm text-slate-900 mb-2">2. Completa con el verbo correcto en presente</h2>
+            <ol class="list-decimal list-inside text-sm leading-8 text-slate-800">
+              <li>Yo __________ (querer) un bocadillo de queso y un café solo.</li>
+              <li>Nosotros __________ (tomar) el desayuno a las ocho de la mañana.</li>
+              <li>¿Tú __________ (preferir) té verde o chocolate caliente?</li>
+              <li>Ellos no __________ (tener) hambre ahora porque ya comieron.</li>
+              <li>Mi amiga __________ (pedir) siempre la cuenta en español.</li>
+            </ol>
+          </div>
+        `,
+        plainText: `Unidad 2: En la cafetería
+Camarero: ¡Buenos días! ¿Qué desea tomar?
+Lucía: Hola, quiero un café con leche y una tostada con tomate, por favor.
+Completa en presente:
+1. Yo ____ (querer) un bocadillo de queso y un café solo.
+2. Nosotros ____ (tomar) el desayuno a las ocho de la mañana.
+3. ¿Tú ____ (preferir) té verde o chocolate caliente?
+4. Ellos no ____ (tener) hambre ahora porque ya comieron.
+5. Mi amiga ____ (pedir) siempre la cuenta en español.`
+      },
+      {
+        title: 'Gramática · Ser vs. Estar',
+        html: `
+          <div class="border-b-2 border-[#C2410C] pb-3 mb-5 flex items-center justify-between">
+            <div>
+              <div class="text-[11px] font-bold uppercase tracking-wider text-[#C2410C]">Español A1 · Trang mẫu 2 / 2</div>
+              <h1 class="text-xl font-bold text-slate-900 mt-0.5">Gramática: Ser vs. Estar</h1>
+            </div>
+            <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-orange-50 text-[#C2410C] border border-orange-200">A1</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6 text-sm">
+            <div class="border border-stone-200 rounded-xl p-4 bg-stone-50">
+              <h3 class="font-bold text-[#C2410C] mb-1.5">SER (bản chất, lâu dài)</h3>
+              <ul class="list-disc list-inside space-y-1 text-slate-700 text-xs leading-relaxed">
+                <li>Nghề nghiệp: <i>Soy estudiante.</i></li>
+                <li>Quốc tịch: <i>Ella es de Vietnam.</i></li>
+                <li>Giờ giấc: <i>Son las diez.</i></li>
+              </ul>
+            </div>
+            <div class="border border-stone-200 rounded-xl p-4 bg-stone-50">
+              <h3 class="font-bold text-sky-700 mb-1.5">ESTAR (vị trí, trạng thái)</h3>
+              <ul class="list-disc list-inside space-y-1 text-slate-700 text-xs leading-relaxed">
+                <li>Vị trí: <i>Madrid está en España.</i></li>
+                <li>Cảm xúc: <i>Hoy estoy muy cansado.</i></li>
+                <li>Tình trạng: <i>El café está caliente.</i></li>
+              </ul>
+            </div>
+          </div>
+          <div>
+            <h2 class="font-bold text-sm text-slate-900 mb-2">Ejercicio: Elige SER o ESTAR</h2>
+            <ol class="list-decimal list-inside text-sm leading-8 text-slate-800">
+              <li>La biblioteca __________ cerca de mi casa.</li>
+              <li>Mis padres __________ profesores de historia.</li>
+              <li>¿Dónde __________ mis gafas? No las encuentro.</li>
+              <li>Esta sopa __________ demasiado salada hoy.</li>
+              <li>El concierto __________ el sábado a las ocho.</li>
+            </ol>
+          </div>
+        `,
+        plainText: `Gramática: Ser vs. Estar
+Ejercicio: Elige SER o ESTAR:
+1. La biblioteca ____ cerca de mi casa.
+2. Mis padres ____ profesores de historia.
+3. ¿Dónde ____ mis gafas? No las encuentro.
+4. Esta sopa ____ demasiado salada hoy.
+5. El concierto ____ el sábado a las ocho.`
+      }
+    ];
+
+    function getActiveModelId() {
+      return state.model === 'custom' ? (state.customModel.trim() || 'openai/gpt-oss-120b') : state.model;
+    }
+
+    function showToast(msg, duration = 2300) {
+      const el = $('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.add('hidden'), duration);
+    }
+
+    function refreshIcons() {
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function updateApiBadge() {
+      const dot = $('apiStatusDot');
+      $('activeModelLabel').textContent = getActiveModelId();
+      if (state.apiKey && state.apiKey.startsWith('gsk_')) dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+      else if (state.apiKey) dot.className = 'w-2 h-2 rounded-full bg-sky-500';
+      else dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function renderMarkdown(md) {
+      if (!md) return '';
+      let html = escapeHtml(md);
+      html = html.replace(/```[\w-]*\n([\s\S]*?)```/g, (_, code) => `<pre><code>${code.trim()}</code></pre>`);
+      html = html.replace(/^(\|.+\|\n\|[\s:|-]+\|\n(?:\|.+\|\n?)+)/gm, (table) => {
+        const rows = table.trim().split('\n').filter(Boolean);
+        if (rows.length < 2) return table;
+        const parseRow = (r) => r.slice(1, -1).split('|').map(c => c.trim());
+        const ths = parseRow(rows[0]).map(h => `<th>${h}</th>`).join('');
+        const trs = rows.slice(2).map(parseRow).map(cols => `<tr>${cols.map(c => `<td>${c}</td>`).join('')}</tr>`).join('');
+        return `<table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`;
+      });
+      html = html.replace(/^### (.+)$/gm, '<h4>$1</h4>');
+      html = html.replace(/^## (.+)$/gm, '<h3>$1</h3>');
+      html = html.replace(/^# (.+)$/gm, '<h3>$1</h3>');
+      html = html.replace(/^&gt; (.+)$/gm, '<blockquote>$1</blockquote>');
+      html = html.replace(/(?:^(?:-|\*) .+(?:\n|$))+/gm, (b) => `<ul>${b.trim().split('\n').map(l => `<li>${l.replace(/^(?:-|\*) /, '')}</li>`).join('')}</ul>`);
+      html = html.replace(/(?:^\d+\. .+(?:\n|$))+/gm, (b) => `<ol>${b.trim().split('\n').map(l => `<li>${l.replace(/^\d+\. /, '')}</li>`).join('')}</ol>`);
+      html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+      html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      html = html.replace(/(?<!\*)\*([^*]+)\*(?!\*)/g, '<em>$1</em>');
+      return html.split(/\n{2,}/).map(b => {
+        b = b.trim();
+        if (!b) return '';
+        if (/^<(pre|table|ul|ol|h3|h4|blockquote)/.test(b)) return b;
+        return `<p>${b.replace(/\n/g, '<br>')}</p>`;
+      }).join('');
+    }
+
+    function speakSpanish(text) {
+      if (!('speechSynthesis' in window)) {
+        showToast('Trình duyệt không hỗ trợ đọc giọng nói');
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const cleaned = text.replace(/[`*_#>\[\]]/g, '').trim();
+      if (!cleaned) return;
+      const utter = new SpeechSynthesisUtterance(cleaned);
+      utter.lang = 'es-ES';
+      utter.rate = 0.92;
+      const voices = window.speechSynthesis.getVoices();
+      const esVoice = voices.find(v => v.lang.startsWith('es-')) || voices.find(v => v.lang.includes('es'));
+      if (esVoice) utter.voice = esVoice;
+      window.speechSynthesis.speak(utter);
+      showToast('🔊 Đang đọc tiếng Tây Ban Nha...');
+    }
+
+    function copyText(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast('Đã sao chép!')).catch(() => fallbackCopy(text));
+      } else fallbackCopy(text);
+    }
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); showToast('Đã sao chép!'); } catch { showToast('Không thể sao chép tự động'); }
+      document.body.removeChild(ta);
+    }
+
+    // ===== ACTIVE PANE SELECTION =====
+    function setActivePane(id) {
+      state.activePaneId = id;
+      ['A', 'B'].forEach(pid => {
+        const p = panes[pid];
+        const isActive = state.splitPdf && pid === id;
+        p.el.classList.toggle('is-split-active', isActive);
+        p.dotEl.className = pid === id ? 'w-2 h-2 rounded-full bg-[#C2410C]' : 'w-2 h-2 rounded-full bg-stone-400';
+      });
+      $('zoomLabel').textContent = Math.round(getActivePane().scale * 100) + '%';
+      updateBookmarkIcon();
+    }
+    panes.A.el.addEventListener('pointerdown', () => setActivePane('A'));
+    panes.B.el.addEventListener('pointerdown', () => setActivePane('B'));
+
+    // ===== PDF CONTINUOUS SCROLL & LAZY RENDERING =====
+    function destroyPaneObserver(pane) {
+      if (pane.observer) {
+        pane.observer.disconnect();
+        pane.observer = null;
+      }
+      pane.slots.forEach(s => {
+        if (s.renderTask && s.renderTask.cancel) {
+          try { s.renderTask.cancel(); } catch {}
+        }
+      });
+      pane.slots.clear();
+    }
+
+    function buildPanePages(pane, initialPage = 1) {
+      destroyPaneObserver(pane);
+      pane.pagesEl.innerHTML = '';
+      pane.pageTotal.textContent = state.totalPages;
+      pane.pageInput.max = state.totalPages;
+
+      if (state.isDemoMode) {
+        DEMO_PAGES.forEach((p, idx) => {
+          const pageNum = idx + 1;
+          const card = document.createElement('div');
+          card.className = 'pdf-page-slot w-full max-w-[760px] p-7 sm:p-10 demo-selectable';
+          card.dataset.page = String(pageNum);
+          card.innerHTML = `<span class="pdf-page-badge">Trang ${pageNum}</span>` + p.html;
+          pane.pagesEl.appendChild(card);
+          pane.slots.set(pageNum, { div: card, renderedScale: 1 });
+        });
+        updatePaneNavUI(pane, Math.min(initialPage, DEMO_PAGES.length));
+        if (initialPage > 1) scrollPaneToPage(pane, initialPage, 'auto');
+        return;
+      }
+
+      if (!state.pdfDoc) return;
+
+      const estW = Math.round(state.basePageWidth * pane.scale);
+      const estH = Math.round(state.basePageHeight * pane.scale);
+
+      const frag = document.createDocumentFragment();
+      for (let i = 1; i <= state.totalPages; i++) {
+        const slotDiv = document.createElement('div');
+        slotDiv.className = 'pdf-page-slot';
+        slotDiv.dataset.page = String(i);
+        slotDiv.style.width = `${estW}px`;
+        slotDiv.style.height = `${estH}px`;
+        slotDiv.innerHTML = `<span class="pdf-page-badge">Trang ${i}</span><div class="pdf-page-placeholder-label">Trang ${i}</div>`;
+        frag.appendChild(slotDiv);
+        pane.slots.set(i, { div: slotDiv, renderedScale: 0, rendering: false, renderTask: null });
+      }
+      pane.pagesEl.appendChild(frag);
+
+      // IntersectionObserver for smooth lazy rendering on huge PDFs (e.g. 600+ pages)
+      pane.observer = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+          const pageNum = Number(entry.target.dataset.page);
+          if (entry.isIntersecting) {
+            renderPageInPane(pane, pageNum);
+          } else {
+            // Release off-screen canvas memory for very distant pages (>18 pages away)
+            if (Math.abs(pageNum - pane.currentPage) > 18) {
+              unloadPageInPane(pane, pageNum);
+            }
+          }
+        });
+      }, {
+        root: pane.viewport,
+        rootMargin: '500px 0px'
+      });
+
+      pane.slots.forEach(slot => pane.observer.observe(slot.div));
+
+      const target = Math.max(1, Math.min(state.totalPages, initialPage || 1));
+      updatePaneNavUI(pane, target);
+      requestAnimationFrame(() => {
+        scrollPaneToPage(pane, target, 'auto');
+        renderPageInPane(pane, target);
+        if (target + 1 <= state.totalPages) renderPageInPane(pane, target + 1);
+      });
+    }
+
+    function unloadPageInPane(pane, pageNum) {
+      const slot = pane.slots.get(pageNum);
+      if (!slot || slot.renderedScale === 0 || slot.rendering) return;
+      slot.renderedScale = 0;
+      slot.div.innerHTML = `<span class="pdf-page-badge">Trang ${pageNum}</span><div class="pdf-page-placeholder-label">Trang ${pageNum}</div>`;
+    }
+
+    async function renderPageInPane(pane, pageNum) {
+      if (!state.pdfDoc || state.isDemoMode) return;
+      const slot = pane.slots.get(pageNum);
+      if (!slot || slot.rendering || slot.renderedScale === pane.scale) return;
+
+      slot.rendering = true;
+      const targetScale = pane.scale;
+
+      try {
+        const page = await state.pdfDoc.getPage(pageNum);
+        const viewport = page.getViewport({ scale: targetScale });
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        const cssW = Math.floor(viewport.width);
+        const cssH = Math.floor(viewport.height);
+        slot.div.style.width = `${cssW}px`;
+        slot.div.style.height = `${cssH}px`;
+
+        slot.div.innerHTML = `<span class="pdf-page-badge">Trang ${pageNum}</span>`;
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.floor(viewport.width * dpr);
+        canvas.height = Math.floor(viewport.height * dpr);
+        canvas.style.width = `${cssW}px`;
+        canvas.style.height = `${cssH}px`;
+        canvas.dataset.page = String(pageNum);
+        slot.div.appendChild(canvas);
+
+        const textLayerDiv = document.createElement('div');
+        textLayerDiv.className = 'textLayer';
+        textLayerDiv.style.width = `${cssW}px`;
+        textLayerDiv.style.height = `${cssH}px`;
+        slot.div.appendChild(textLayerDiv);
+
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const renderTask = page.render({ canvasContext: ctx, viewport });
+        slot.renderTask = renderTask;
+        await renderTask.promise;
+
+        // Abort if scale changed mid-render
+        if (pane.scale !== targetScale) {
+          slot.rendering = false;
+          return;
+        }
+
+        const textContent = await page.getTextContent();
+        pdfjsLib.renderTextLayer({
+          textContentSource: textContent,
+          container: textLayerDiv,
+          viewport,
+          textDivs: []
+        });
+
+        slot.renderedScale = targetScale;
+      } catch (err) {
+        if (err?.name !== 'RenderingCancelledException') {
+          // silently ignore transient cancellation
+        }
+      } finally {
+        slot.rendering = false;
+        slot.renderTask = null;
+      }
+    }
+
+    function scrollPaneToPage(pane, pageNum, behavior = 'smooth') {
+      const target = Math.max(1, Math.min(state.totalPages, Number(pageNum) || 1));
+      const slot = pane.slots.get(target);
+      if (!slot) return;
+      pane.viewport.scrollTo({
+        top: Math.max(0, slot.div.offsetTop - 12),
+        behavior
+      });
+      updatePaneNavUI(pane, target);
+      if (!state.isDemoMode && state.pdfDoc) {
+        renderPageInPane(pane, target);
+      }
+    }
+
+    function updatePaneNavUI(pane, pageNum) {
+      pane.currentPage = pageNum;
+      pane.pageInput.value = pageNum;
+      pane.pageTotal.textContent = state.totalPages;
+      pane.prevBtn.disabled = pageNum <= 1;
+      pane.nextBtn.disabled = pageNum >= state.totalPages;
+      if (pane.id === 'A' && state.pdfName) {
+        state.lastPageByFile[state.pdfName] = pageNum;
+        storage.setJSON('es_pdf_lastpage', state.lastPageByFile);
+      }
+      if (pane.id === state.activePaneId) {
+        updateBookmarkIcon();
+      }
+    }
+
+    // Detect current visible page on continuous scroll
+    function setupPaneScrollSync(pane) {
+      pane.viewport.addEventListener('scroll', () => {
+        clearTimeout(pane.scrollTimer);
+        pane.scrollTimer = setTimeout(() => {
+          if (pane.slots.size === 0) return;
+          const vpMid = pane.viewport.scrollTop + Math.min(180, pane.viewport.clientHeight * 0.35);
+          let bestPage = pane.currentPage;
+          let bestDist = Infinity;
+
+          // Binary-like quick scan via slots (fast even for 1000 pages)
+          pane.slots.forEach((slot, pNum) => {
+            const top = slot.div.offsetTop;
+            const bottom = top + slot.div.offsetHeight;
+            if (vpMid >= top && vpMid <= bottom) {
+              bestPage = pNum;
+              bestDist = 0;
+            } else if (bestDist > 0) {
+              const d = Math.min(Math.abs(vpMid - top), Math.abs(vpMid - bottom));
+              if (d < bestDist) {
+                bestDist = d;
+                bestPage = pNum;
+              }
+            }
+          });
+
+          if (bestPage !== pane.currentPage) {
+            updatePaneNavUI(pane, bestPage);
+          }
+        }, 50);
+      });
+
+      // Nav controls for this pane
+      pane.prevBtn.addEventListener('click', () => {
+        setActivePane(pane.id);
+        scrollPaneToPage(pane, pane.currentPage - 1, 'smooth');
+      });
+      pane.nextBtn.addEventListener('click', () => {
+        setActivePane(pane.id);
+        scrollPaneToPage(pane, pane.currentPage + 1, 'smooth');
+      });
+      pane.pageInput.addEventListener('change', (e) => {
+        setActivePane(pane.id);
+        scrollPaneToPage(pane, e.target.value, 'auto');
+      });
+    }
+
+    setupPaneScrollSync(panes.A);
+    setupPaneScrollSync(panes.B);
+
+    // Load real PDF file
+    async function loadPdfFile(file) {
+      if (!file || !window.pdfjsLib) return;
+      try {
+        const buffer = await file.arrayBuffer();
+        const doc = await pdfjsLib.getDocument({ data: buffer }).promise;
+        state.pdfDoc = doc;
+        state.pdfName = file.name;
+        state.isDemoMode = false;
+        state.totalPages = doc.numPages;
+
+        const firstPage = await doc.getPage(1);
+        const vp1 = firstPage.getViewport({ scale: 1 });
+        state.basePageWidth = vp1.width;
+        state.basePageHeight = vp1.height;
+
+        const savedPage = state.lastPageByFile[file.name];
+        const startPage = (savedPage && savedPage >= 1 && savedPage <= doc.numPages) ? savedPage : 1;
+
+        $('emptyPdfState').classList.add('hidden');
+        $('pdfSplitContainer').classList.remove('hidden');
+        $('toggleSplitPdfBtn').classList.remove('hidden');
+        $('pdfToolsWrap').classList.remove('hidden');
+        $('zoomWrap').classList.remove('hidden');
+
+        // Auto fit width nicely for Pane A
+        const availA = Math.max(300, panes.A.viewport.clientWidth - 40);
+        panes.A.scale = Math.max(0.65, Math.min(1.8, +(availA / vp1.width).toFixed(2)));
+        panes.B.scale = Math.max(0.65, Math.min(1.5, +(panes.A.scale * 0.9).toFixed(2)));
+
+        buildPanePages(panes.A, startPage);
+        if (state.splitPdf) {
+          buildPanePages(panes.B, Math.min(doc.numPages, startPage + 1));
+        }
+
+        setActivePane('A');
+        setMode('select');
+        renderBookmarks();
+        showToast(`Đã mở "${file.name}" (${doc.numPages} trang)`);
+      } catch (err) {
+        showToast('Không thể đọc file PDF: ' + (err.message || 'File có thể bị lỗi/mã hóa'));
+      }
+    }
+
+    function loadDemoPage() {
+      state.pdfDoc = null;
+      state.isDemoMode = true;
+      state.pdfName = '__DEMO_A1__';
+      state.totalPages = DEMO_PAGES.length;
+
+      $('emptyPdfState').classList.add('hidden');
+      $('pdfSplitContainer').classList.remove('hidden');
+      $('toggleSplitPdfBtn').classList.remove('hidden');
+      $('pdfToolsWrap').classList.remove('hidden');
+      $('zoomWrap').classList.add('hidden');
+
+      buildPanePages(panes.A, 1);
+      if (state.splitPdf) buildPanePages(panes.B, 2);
+
+      setActivePane('A');
+      setMode('select');
+      renderBookmarks();
+      showToast('Đang xem trang mẫu A1 — thử lướt dọc hoặc bấm "Chia đôi PDF"!');
+    }
+
+    // ===== SPLIT PDF TOGGLE =====
+    function setSplitPdf(enabled) {
+      state.splitPdf = enabled;
+      $('pdfResizer').classList.toggle('hidden', !enabled);
+      $('pdfPaneB').classList.toggle('hidden', !enabled);
+      $('paneHeaderA').classList.toggle('hidden', !enabled);
+
+      const toggleBtn = $('toggleSplitPdfBtn');
+      if (enabled) {
+        panes.A.el.style.width = '50%';
+        panes.B.el.style.width = '50%';
+        $('splitPdfLabel').textContent = '1 khung PDF';
+        toggleBtn.classList.add('bg-orange-50', 'border-orange-300', 'text-[#C2410C]');
+        toggleBtn.classList.remove('bg-white', 'border-[#E5E1D8]', 'text-slate-700');
+
+        // Fit both panes neatly and load Pane B at currentPage + 1 (or same page if at end)
+        const targetB = Math.min(state.totalPages, panes.A.currentPage === state.totalPages ? 1 : panes.A.currentPage + 1);
+        if (!state.isDemoMode && state.pdfDoc) {
+          requestAnimationFrame(() => {
+            const avail = Math.max(240, panes.B.viewport.clientWidth - 28);
+            panes.B.scale = Math.max(0.55, Math.min(1.5, +(avail / state.basePageWidth).toFixed(2)));
+            buildPanePages(panes.B, targetB);
+          });
+        } else {
+          buildPanePages(panes.B, targetB);
+        }
+        setActivePane(state.activePaneId);
+        showToast('Đã chia đôi PDF — kéo thanh giữa để chỉnh tỷ lệ, mỗi bên lướt độc lập!');
+      } else {
+        panes.A.el.style.width = '100%';
+        destroyPaneObserver(panes.B);
+        $('splitPdfLabel').textContent = 'Chia đôi PDF';
+        toggleBtn.classList.remove('bg-orange-50', 'border-orange-300', 'text-[#C2410C]');
+        toggleBtn.classList.add('bg-white', 'border-[#E5E1D8]', 'text-slate-700');
+        setActivePane('A');
+      }
+      refreshIcons();
+    }
+
+    $('toggleSplitPdfBtn').addEventListener('click', () => setSplitPdf(!state.splitPdf));
+    $('closeSplitPdfBtn').addEventListener('click', () => setSplitPdf(false));
+
+    // ===== ZOOM (for Active Pane) =====
+    function applyZoomToPane(pane, newScale) {
+      if (state.isDemoMode || !state.pdfDoc) return;
+      pane.scale = Math.max(0.45, Math.min(2.8, +newScale.toFixed(2)));
+      $('zoomLabel').textContent = Math.round(pane.scale * 100) + '%';
+      const keepPage = pane.currentPage;
+      buildPanePages(pane, keepPage);
+    }
+
+    $('zoomInBtn').addEventListener('click', () => applyZoomToPane(getActivePane(), getActivePane().scale + 0.15));
+    $('zoomOutBtn').addEventListener('click', () => applyZoomToPane(getActivePane(), getActivePane().scale - 0.15));
+    $('fitWidthBtn').addEventListener('click', () => {
+      const p = getActivePane();
+      if (state.isDemoMode || !state.pdfDoc) return;
+      const avail = Math.max(220, p.viewport.clientWidth - 36);
+      applyZoomToPane(p, avail / state.basePageWidth);
+    });
+
+    // Send page text helper (for any pane)
+    async function sendPanePageText(pane) {
+      let text = '';
+      if (state.isDemoMode) {
+        text = DEMO_PAGES[pane.currentPage - 1]?.plainText || '';
+      } else if (state.pdfDoc) {
+        const page = await state.pdfDoc.getPage(pane.currentPage);
+        const tc = await page.getTextContent();
+        text = tc.items.map(i => i.str).join(' ').replace(/\s+/g, ' ').trim();
+      }
+      if (!text) {
+        showToast('Trang này không có lớp chữ (ảnh scan) — dùng nút Cap vùng nhé!');
+        return;
+      }
+      setAttachment({
+        text: text.slice(0, 6000),
+        sourceLabel: `Trang ${pane.currentPage}${state.splitPdf ? ` (khung ${pane.id === 'A' ? 'trái' : 'phải'})` : ''}`
+      });
+      showToast(`Đã gửi chữ trang ${pane.currentPage} vào khung chat!`);
+    }
+
+    $('sendPageTextBtn').addEventListener('click', () => sendPanePageText(getActivePane()));
+    $('paneSendA').addEventListener('click', () => sendPanePageText(panes.A));
+    $('paneSendB').addEventListener('click', () => sendPanePageText(panes.B));
+
+    // Toolbar file open & drag/drop
+    $('openPdfBtn').addEventListener('click', () => $('pdfFileInput').click());
+    $('emptyOpenPdfBtn').addEventListener('click', () => $('pdfFileInput').click());
+    $('loadDemoBtn').addEventListener('click', loadDemoPage);
+    $('pdfFileInput').addEventListener('change', (e) => {
+      const f = e.target.files?.[0];
+      if (f) loadPdfFile(f);
+      e.target.value = '';
+    });
+
+    const rightPane = $('rightPane');
+    rightPane.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      $('dropZone').classList.add('border-[#C2410C]', 'bg-orange-50/40');
+    });
+    rightPane.addEventListener('dragleave', () => {
+      $('dropZone').classList.remove('border-[#C2410C]', 'bg-orange-50/40');
+    });
+    rightPane.addEventListener('drop', (e) => {
+      e.preventDefault();
+      $('dropZone').classList.remove('border-[#C2410C]', 'bg-orange-50/40');
+      const f = e.dataTransfer?.files?.[0];
+      if (f && (f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'))) loadPdfFile(f);
+      else if (f) showToast('Hãy thả một file .pdf nhé!');
+    });
+
+    // ===== BOOKMARKS =====
+    function getFileBookmarks() {
+      return state.pdfName ? (state.bookmarksByFile[state.pdfName] || []) : [];
+    }
+    function updateBookmarkIcon() {
+      const p = getActivePane();
+      const active = getFileBookmarks().includes(p.currentPage);
+      $('bookmarkPageBtn').classList.toggle('text-[#C2410C]', active);
+      $('bookmarkPageBtn').classList.toggle('bg-orange-50', active);
+      $('bookmarkPageBtn').classList.toggle('border-orange-300', active);
+    }
+    function renderBookmarks() {
+      const bm = getFileBookmarks().slice().sort((a, b) => a - b);
+      const strip = $('bookmarkStrip');
+      if (bm.length === 0) {
+        strip.classList.add('hidden');
+        return;
+      }
+      strip.classList.remove('hidden');
+      $('bookmarkItems').innerHTML = bm.map(p => `
+        <button class="bm-jump px-2 py-0.5 rounded bg-white border border-[#E5E1D8] hover:border-[#C2410C] hover:text-[#C2410C] font-medium" data-page="${p}">
+          Trang ${p}
+        </button>
+      `).join('');
+      $('bookmarkItems').querySelectorAll('.bm-jump').forEach(btn => {
+        btn.addEventListener('click', () => scrollPaneToPage(getActivePane(), btn.dataset.page, 'smooth'));
+      });
+      updateBookmarkIcon();
+    }
+    $('bookmarkPageBtn').addEventListener('click', () => {
+      if (!state.pdfName) return;
+      const p = getActivePane();
+      const bm = getFileBookmarks();
+      const idx = bm.indexOf(p.currentPage);
+      if (idx >= 0) {
+        bm.splice(idx, 1);
+        showToast(`Đã bỏ đánh dấu trang ${p.currentPage}`);
+      } else {
+        bm.push(p.currentPage);
+        showToast(`Đã đánh dấu trang ${p.currentPage}`);
+      }
+      state.bookmarksByFile[state.pdfName] = bm;
+      storage.setJSON('es_pdf_bookmarks', state.bookmarksByFile);
+      renderBookmarks();
+    });
+
+    // ===== SELECT vs SNIP MODE (Works across BOTH panes & ANY visible page) =====
+    function setMode(mode) {
+      state.mode = mode;
+      const isSnip = mode === 'snip';
+      $('modeSelectBtn').className = !isSnip
+        ? 'px-2 py-1 text-[11px] font-medium rounded-md bg-white text-slate-900 shadow-sm flex items-center gap-1 transition'
+        : 'px-2 py-1 text-[11px] font-medium rounded-md text-slate-600 hover:text-slate-900 flex items-center gap-1 transition';
+      $('modeSnipBtn').className = isSnip
+        ? 'px-2 py-1 text-[11px] font-medium rounded-md bg-[#C2410C] text-white shadow-sm flex items-center gap-1 transition'
+        : 'px-2 py-1 text-[11px] font-medium rounded-md text-slate-600 hover:text-slate-900 flex items-center gap-1 transition';
+      $('snipBanner').classList.toggle('hidden', !isSnip);
+      panes.A.snipOverlay.classList.toggle('hidden', !isSnip);
+      panes.B.snipOverlay.classList.toggle('hidden', !isSnip);
+      hideSelectionPopover();
+    }
+    $('modeSelectBtn').addEventListener('click', () => setMode('select'));
+    $('modeSnipBtn').addEventListener('click', () => setMode(state.mode === 'snip' ? 'select' : 'snip'));
+    $('cancelSnipBtn').addEventListener('click', () => setMode('select'));
+
+    function attachSnipToPane(pane) {
+      let startX = 0, startY = 0, dragging = false;
+      pane.snipOverlay.addEventListener('pointerdown', (e) => {
+        setActivePane(pane.id);
+        const rect = pane.snipOverlay.getBoundingClientRect();
+        startX = e.clientX - rect.left;
+        startY = e.clientY - rect.top;
+        dragging = true;
+        pane.snipBox.style.left = `${startX}px`;
+        pane.snipBox.style.top = `${startY}px`;
+        pane.snipBox.style.width = '0px';
+        pane.snipBox.style.height = '0px';
+        pane.snipBox.classList.remove('hidden');
+        pane.snipOverlay.setPointerCapture(e.pointerId);
+      });
+      pane.snipOverlay.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        const rect = pane.snipOverlay.getBoundingClientRect();
+        const curX = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+        const curY = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
+        pane.snipBox.style.left = `${Math.min(startX, curX)}px`;
+        pane.snipBox.style.top = `${Math.min(startY, curY)}px`;
+        pane.snipBox.style.width = `${Math.abs(curX - startX)}px`;
+        pane.snipBox.style.height = `${Math.abs(curY - startY)}px`;
+      });
+      pane.snipOverlay.addEventListener('pointerup', (e) => {
+        if (!dragging) return;
+        dragging = false;
+        const rect = pane.snipOverlay.getBoundingClientRect();
+        const curX = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+        const curY = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
+        const selRect = {
+          left: rect.left + Math.min(startX, curX),
+          top: rect.top + Math.min(startY, curY),
+          right: rect.left + Math.max(startX, curX),
+          bottom: rect.top + Math.max(startY, curY),
+          width: Math.abs(curX - startX),
+          height: Math.abs(curY - startY)
+        };
+        pane.snipBox.classList.add('hidden');
+        if (selRect.width < 16 || selRect.height < 16) return;
+
+        if (state.isDemoMode) {
+          setAttachment({
+            text: DEMO_PAGES[pane.currentPage - 1].plainText,
+            sourceLabel: `Đoạn cap trang mẫu ${pane.currentPage}`
+          });
+          setMode('select');
+          showToast('Đã lấy nội dung vùng cap vào khung chat!');
+          return;
+        }
+
+        // Composite any intersecting rendered PDF canvases into one crisp PNG crop
+        const canvases = Array.from(pane.pagesEl.querySelectorAll('canvas'));
+        const intersecting = canvases.filter(c => {
+          const cr = c.getBoundingClientRect();
+          return cr.right > selRect.left && cr.left < selRect.right && cr.bottom > selRect.top && cr.top < selRect.bottom;
+        });
+
+        if (intersecting.length === 0) {
+          showToast('Không tìm thấy trang PDF trong vùng kéo.');
+          return;
+        }
+
+        const outDpr = Math.min(window.devicePixelRatio || 1, 2);
+        const crop = document.createElement('canvas');
+        crop.width = Math.max(1, Math.round(selRect.width * outDpr));
+        crop.height = Math.max(1, Math.round(selRect.height * outDpr));
+        const ctx = crop.getContext('2d');
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, crop.width, crop.height);
+
+        let hitPage = pane.currentPage;
+        intersecting.forEach(c => {
+          const cr = c.getBoundingClientRect();
+          hitPage = Number(c.dataset.page) || hitPage;
+          const ix1 = Math.max(selRect.left, cr.left);
+          const iy1 = Math.max(selRect.top, cr.top);
+          const ix2 = Math.min(selRect.right, cr.right);
+          const iy2 = Math.min(selRect.bottom, cr.bottom);
+          const iw = ix2 - ix1;
+          const ih = iy2 - iy1;
+          if (iw <= 0 || ih <= 0) return;
+
+          const scaleX = c.width / cr.width;
+          const scaleY = c.height / cr.height;
+          ctx.drawImage(
+            c,
+            (ix1 - cr.left) * scaleX,
+            (iy1 - cr.top) * scaleY,
+            iw * scaleX,
+            ih * scaleY,
+            (ix1 - selRect.left) * outDpr,
+            (iy1 - selRect.top) * outDpr,
+            iw * outDpr,
+            ih * outDpr
+          );
+        });
+
+        const dataUrl = crop.toDataURL('image/png');
+        setAttachment({ imageDataUrl: dataUrl, sourceLabel: `Vùng cap trang ${hitPage}` });
+        setMode('select');
+        showToast('Đã cap vùng! Bấm "Quét chữ (OCR)" hoặc "Dùng Vision".');
+      });
+    }
+
+    attachSnipToPane(panes.A);
+    attachSnipToPane(panes.B);
+
+    // ===== CHAT UI =====
+    function renderChat() {
+      const container = $('chatMessages');
+      if (state.messages.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white border border-[#E5E1D8] rounded-2xl p-4 space-y-2.5 text-xs text-slate-600 shadow-sm">
+            <div class="flex items-center gap-2 text-slate-900 font-semibold text-sm">
+              <span>¡Hola!</span>
+              <span class="text-xs font-normal text-slate-500">Sẵn sàng học cùng giáo trình</span>
+            </div>
+            <p class="leading-relaxed">Mở file PDF ở bên phải, sau đó bạn có thể:</p>
+            <ul class="space-y-1.5 text-slate-700">
+              <li class="flex items-start gap-2"><span class="text-[#C2410C] font-bold">1.</span> <span><b>Lướt dọc liên tục</b> hoặc bấm <b>Chia đôi PDF</b> để mở 2 trang (VD: bảng chia ĐT + bài tập) cùng lúc.</span></li>
+              <li class="flex items-start gap-2"><span class="text-[#C2410C] font-bold">2.</span> <span><b>Tô chọn chữ</b> ngay trên trang → bấm <b>Chat / Tra từ / Gợi ý</b>.</span></li>
+              <li class="flex items-start gap-2"><span class="text-[#C2410C] font-bold">3.</span> <span>Bật <b>Cap vùng</b> (phím <kbd class="px-1 py-0.5 bg-stone-100 border rounded text-[10px]">S</kbd>) để cắt hình rồi <b>Quét chữ (OCR)</b> hoặc dùng <b>Vision</b>.</span></li>
+            </ul>
+            ${!state.apiKey ? `
+              <div class="mt-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2">
+                <span class="text-amber-900 text-[11px]">Chưa nhập Groq API Key để gọi AI.</span>
+                <button id="inlineOpenSettings" class="px-2.5 py-1 rounded-lg bg-[#C2410C] text-white text-[11px] font-semibold shrink-0 hover:bg-[#9A3412]">Nhập Key</button>
+              </div>
+            ` : ''}
+          </div>
+        `;
+        const inlineBtn = $('inlineOpenSettings');
+        if (inlineBtn) inlineBtn.addEventListener('click', openSettingsModal);
+        return;
+      }
+
+      container.innerHTML = state.messages.map((m, idx) => {
+        if (m.role === 'user') {
+          return `
+            <div class="flex flex-col items-end gap-1">
+              <div class="max-w-[92%] bg-[#C2410C] text-white rounded-2xl rounded-tr-sm px-3.5 py-2.5 text-[13px] leading-relaxed shadow-sm">
+                ${m.imageDataUrl ? `<img src="${m.imageDataUrl}" class="max-h-36 rounded-lg mb-2 bg-white border border-orange-300 object-contain cursor-pointer" data-preview-idx="${idx}">` : ''}
+                ${m.contextText ? `<div class="mb-2 text-[11px] bg-black/15 rounded-lg px-2 py-1.5 whitespace-pre-wrap max-h-28 overflow-y-auto border border-white/15">${escapeHtml(m.contextText)}</div>` : ''}
+                <div class="whitespace-pre-wrap">${escapeHtml(m.content)}</div>
+              </div>
+            </div>
+          `;
+        }
+        return `
+          <div class="flex flex-col items-start gap-1">
+            <div class="max-w-[96%] bg-white border border-[#E5E1D8] rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-[13px] text-slate-800 shadow-sm w-full">
+              <div class="flex items-center justify-between mb-1.5 pb-1 border-b border-stone-100">
+                <span class="text-[10px] font-mono text-slate-400">${escapeHtml(m.model || getActiveModelId())}</span>
+                <div class="flex items-center gap-1">
+                  <button class="msg-speak p-1 rounded hover:bg-stone-100 text-slate-400 hover:text-sky-600" data-idx="${idx}" title="Đọc tiếng Tây Ban Nha">
+                    <i data-lucide="volume-2" class="w-3 h-3"></i>
+                  </button>
+                  <button class="msg-copy p-1 rounded hover:bg-stone-100 text-slate-400 hover:text-slate-700" data-idx="${idx}" title="Sao chép">
+                    <i data-lucide="copy" class="w-3 h-3"></i>
+                  </button>
+                  <button class="msg-save-vocab px-1.5 py-0.5 rounded hover:bg-orange-50 text-[10px] font-medium text-slate-500 hover:text-[#C2410C]" data-idx="${idx}" title="Lưu vào Sổ tay">
+                    + Sổ tay
+                  </button>
+                </div>
+              </div>
+              <div class="md-content">${m.isError ? `<span class="text-rose-600">${escapeHtml(m.content)}</span>` : renderMarkdown(m.content)}${m.streaming ? ' <span class="typing-dot text-[#C2410C]">●</span>' : ''}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      refreshIcons();
+
+      container.querySelectorAll('.msg-speak').forEach(btn => {
+        btn.addEventListener('click', () => { const msg = state.messages[Number(btn.dataset.idx)]; if (msg) speakSpanish(msg.content); });
+      });
+      container.querySelectorAll('.msg-copy').forEach(btn => {
+        btn.addEventListener('click', () => { const msg = state.messages[Number(btn.dataset.idx)]; if (msg) copyText(msg.content); });
+      });
+      container.querySelectorAll('.msg-save-vocab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const msg = state.messages[Number(btn.dataset.idx)];
+          if (!msg) return;
+          switchLeftTab('vocab');
+          $('vocabEsInput').value = (state.messages[Number(btn.dataset.idx) - 1]?.contextText || '').slice(0, 60).trim();
+          $('vocabViInput').value = msg.content.replace(/[#*`]/g, '').slice(0, 120).trim();
+          $('vocabEsInput').focus();
+          showToast('Đã điền sẵn vào Sổ tay — chỉnh lại rồi bấm +');
+        });
+      });
+      container.querySelectorAll('img[data-preview-idx]').forEach(img => {
+        img.addEventListener('click', () => {
+          const msg = state.messages[Number(img.dataset.previewIdx)];
+          if (msg?.imageDataUrl) openImgPreview(msg.imageDataUrl);
+        });
+      });
+
+      container.scrollTop = container.scrollHeight;
+    }
+
+    // ===== ATTACHMENT & OCR =====
+    function updateAttachmentUI() {
+      const bar = $('attachmentBar');
+      const hasText = Boolean(state.attachment.text.trim());
+      const hasImg = Boolean(state.attachment.imageDataUrl);
+      if (!hasText && !hasImg) { bar.classList.add('hidden'); return; }
+      bar.classList.remove('hidden');
+      $('attachmentLabel').innerHTML = `<i data-lucide="paperclip" class="w-3 h-3"></i> ${escapeHtml(state.attachment.sourceLabel || 'Ngữ cảnh đã đính kèm')}`;
+      $('attachmentImgWrap').classList.toggle('hidden', !hasImg);
+      $('ocrTriggerBtn').classList.toggle('hidden', !hasImg);
+      $('sendToVisionBtn').classList.toggle('hidden', !hasImg);
+      if (hasImg) $('attachmentImg').src = state.attachment.imageDataUrl;
+      const ta = $('attachmentText');
+      ta.classList.toggle('hidden', !hasText);
+      if (hasText) ta.value = state.attachment.text;
+      refreshIcons();
+    }
+
+    function setAttachment({ text = '', imageDataUrl = '', sourceLabel = '' }) {
+      state.attachment = { text, imageDataUrl, sourceLabel };
+      updateAttachmentUI();
+      if (window.innerWidth <= 768) showMobilePane('chat');
+      switchLeftTab('chat');
+    }
+
+    function clearAttachment() {
+      state.attachment = { text: '', imageDataUrl: '', sourceLabel: '' };
+      $('attachmentText').value = '';
+      $('ocrStatus').classList.add('hidden');
+      updateAttachmentUI();
+    }
+
+    $('attachmentText').addEventListener('input', (e) => { state.attachment.text = e.target.value; });
+    $('clearAttachmentBtn').addEventListener('click', clearAttachment);
+    $('attachmentImg').addEventListener('click', () => { if (state.attachment.imageDataUrl) openImgPreview(state.attachment.imageDataUrl); });
+
+    async function runOcrOnAttachment() {
+      if (!state.attachment.imageDataUrl) return;
+      if (!window.Tesseract) { showToast('Thư viện OCR chưa tải xong, thử lại sau vài giây'); return; }
+      const statusBox = $('ocrStatus');
+      const statusText = $('ocrStatusText');
+      statusBox.classList.remove('hidden');
+      statusText.textContent = 'Đang khởi tạo OCR (tiếng Tây Ban Nha)...';
+      $('ocrTriggerBtn').disabled = true;
+      try {
+        const result = await Tesseract.recognize(state.attachment.imageDataUrl, 'spa', {
+          logger: (info) => {
+            if (info.status === 'recognizing text') statusText.textContent = `Đang quét chữ... ${Math.round(info.progress * 100)}%`;
+          }
+        });
+        const extracted = (result.data.text || '').trim();
+        if (extracted) {
+          state.attachment.text = extracted;
+          statusText.textContent = '✅ Đã trích text! Kiểm tra lại dấu nếu cần.';
+          updateAttachmentUI();
+          showToast('Đã quét xong chữ từ vùng cap!');
+        } else {
+          statusText.textContent = 'Không thấy chữ rõ. Bạn có thể bấm "Dùng Vision".';
+        }
+      } catch (err) {
+        statusText.textContent = 'Lỗi OCR: ' + (err.message || 'Thử lại hoặc dùng Vision.');
+      } finally {
+        $('ocrTriggerBtn').disabled = false;
+      }
+    }
+
+    $('ocrTriggerBtn').addEventListener('click', runOcrOnAttachment);
+    $('sendToVisionBtn').addEventListener('click', () => {
+      if (!state.attachment.imageDataUrl) return;
+      const prompt = $('chatInput').value.trim() || 'Hãy đọc nội dung trong ảnh bài tập tiếng Tây Ban Nha này, gợi ý cách làm và giải thích ngắn gọn bằng tiếng Việt.';
+      sendChatMessage(prompt, { forceModel: VISION_MODEL });
+    });
+
+    // ===== GROQ API CALL =====
+    async function sendChatMessage(customPrompt = null, options = {}) {
+      if (state.isGenerating) return;
+      const userPrompt = (customPrompt !== null ? customPrompt : $('chatInput').value).trim();
+      const contextText = (state.attachment.text || '').trim();
+      const imageDataUrl = state.attachment.imageDataUrl || '';
+
+      if (!userPrompt && !contextText && !imageDataUrl) {
+        showToast('Nhập câu hỏi hoặc đính kèm đoạn trích trước nhé!');
+        return;
+      }
+      if (!state.apiKey) {
+        openSettingsModal();
+        showToast('Nhập Groq API Key để bắt đầu hỏi AI nhé!');
+        return;
+      }
+
+      const activeModel = options.forceModel || getActiveModelId();
+      const isVisionCall = Boolean(imageDataUrl && options.forceModel === VISION_MODEL) ||
+                           Boolean(imageDataUrl && !contextText && activeModel.toLowerCase().includes('vision')) ||
+                           Boolean(imageDataUrl && activeModel === VISION_MODEL);
+
+      if (imageDataUrl && !contextText && !isVisionCall) {
+        showToast('Model text cần có text — bấm "Quét chữ (OCR)" hoặc "Dùng Vision"!');
+        return;
+      }
+
+      const finalUserText = userPrompt || 'Hãy giải thích và hướng dẫn phần này giúp mình.';
+      state.messages.push({
+        role: 'user',
+        content: finalUserText,
+        contextText,
+        imageDataUrl: isVisionCall ? imageDataUrl : ''
+      });
+      if (customPrompt === null) $('chatInput').value = '';
+      clearAttachment();
+
+      const assistantMsg = { role: 'assistant', content: '', model: activeModel, streaming: true, isError: false };
+      state.messages.push(assistantMsg);
+      state.isGenerating = true;
+      $('sendBtn').disabled = true;
+      renderChat();
+
+      const apiMessages = [{ role: 'system', content: state.systemPrompt || DEFAULT_SYSTEM_PROMPT }];
+      state.messages.slice(0, -1).slice(-12).forEach(m => {
+        if (m.role === 'user') {
+          const combinedText = m.contextText ? `[Nội dung trích từ giáo trình]\n${m.contextText}\n\n[Câu hỏi]\n${m.content}` : m.content;
+          if (m.imageDataUrl && activeModel === VISION_MODEL) {
+            apiMessages.push({
+              role: 'user',
+              content: [{ type: 'text', text: combinedText }, { type: 'image_url', image_url: { url: m.imageDataUrl } }]
+            });
+          } else {
+            apiMessages.push({ role: 'user', content: combinedText });
+          }
+        } else if (!m.isError && m.content) {
+          apiMessages.push({ role: 'assistant', content: m.content });
+        }
+      });
+
+      try {
+        const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${state.apiKey}` },
+          body: JSON.stringify({ model: activeModel, messages: apiMessages, temperature: 0.4, stream: true })
+        });
+        if (!res.ok) {
+          let errMsg = `Lỗi API (${res.status})`;
+          try { const j = await res.json(); if (j?.error?.message) errMsg += `: ${j.error.message}`; } catch {}
+          throw new Error(errMsg);
+        }
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        let buffer = '';
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed.startsWith('data:')) continue;
+            const data = trimmed.slice(5).trim();
+            if (data === '[DONE]') continue;
+            try {
+              const delta = JSON.parse(data).choices?.[0]?.delta?.content;
+              if (delta) { assistantMsg.content += delta; renderChat(); }
+            } catch {}
+          }
+        }
+        if (!assistantMsg.content.trim()) assistantMsg.content = '(Không nhận được nội dung trả lời từ model.)';
+      } catch (err) {
+        assistantMsg.isError = true;
+        assistantMsg.content = err.message || 'Không thể kết nối Groq API. Kiểm tra lại Key hoặc mạng.';
+      } finally {
+        assistantMsg.streaming = false;
+        state.isGenerating = false;
+        $('sendBtn').disabled = false;
+        renderChat();
+      }
+    }
+
+    const QUICK_PROMPTS = {
+      hint: 'Cho mình gợi ý để tự làm câu/bài này (nhắc quy tắc ngữ pháp hoặc từ khóa quan trọng, CHƯA lộ đáp án ngay nhé).',
+      answer: 'Cho mình đáp án đầy đủ kèm giải thích ngữ pháp ngắn gọn, dễ hiểu.',
+      lookup: 'Tra giúp mình nghĩa, loại từ, giống (nếu là danh từ) và cách chia động từ (nếu là động từ) của các từ chính.',
+      sentences: 'Đặt 3 câu ví dụ đơn giản trình độ A1–A2 bằng tiếng Tây Ban Nha kèm nghĩa tiếng Việt.',
+      grade: 'Kiểm tra giúp mình bài làm/câu mình viết có đúng chưa, sửa lỗi và giải thích ngắn gọn.'
+    };
+
+    document.querySelectorAll('.quick-prompt').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const promptText = QUICK_PROMPTS[btn.dataset.prompt];
+        if (!promptText) return;
+        if (state.attachment.text || state.attachment.imageDataUrl) sendChatMessage(promptText);
+        else { $('chatInput').value = promptText; $('chatInput').focus(); }
+      });
+    });
+
+    $('sendBtn').addEventListener('click', () => sendChatMessage());
+    $('chatInput').addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); sendChatMessage(); }
+    });
+    $('clearChatBtn').addEventListener('click', () => { state.messages = []; renderChat(); showToast('Đã xóa đoạn chat'); });
+
+    $('toggleAccentBtn').addEventListener('click', () => $('accentBar').classList.toggle('hidden'));
+    document.querySelectorAll('.es-char').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const ta = $('chatInput');
+        const start = ta.selectionStart, end = ta.selectionEnd;
+        ta.value = ta.value.slice(0, start) + btn.textContent + ta.value.slice(end);
+        ta.focus();
+        ta.setSelectionRange(start + 1, start + 1);
+      });
+    });
+
+    // ===== VOCAB NOTEBOOK =====
+    function saveVocab() {
+      storage.setJSON('es_vocab_list', state.vocab);
+      $('vocabCountBadge').textContent = state.vocab.length;
+    }
+    function renderVocab() {
+      const q = $('vocabSearch').value.trim().toLowerCase();
+      const filtered = state.vocab.filter(v => v.es.toLowerCase().includes(q) || v.vi.toLowerCase().includes(q));
+      const list = $('vocabList');
+      $('vocabCountBadge').textContent = state.vocab.length;
+      if (filtered.length === 0) {
+        list.innerHTML = `<div class="text-center text-xs text-slate-400 py-8">Chưa có từ vựng nào${q ? ' khớp tìm kiếm' : ''}.<br>Thêm nhanh ở trên hoặc bấm "+ Sổ tay" trong câu trả lời AI.</div>`;
+        return;
+      }
+      list.innerHTML = filtered.map(item => `
+        <div class="bg-white border border-[#E5E1D8] rounded-xl p-2.5 flex items-start justify-between gap-2 shadow-sm">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5">
+              <span class="font-semibold text-sm text-slate-900 break-words">${escapeHtml(item.es)}</span>
+              ${item.page ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-stone-100 text-slate-500">tr.${item.page}</span>` : ''}
+            </div>
+            <div class="text-xs text-slate-600 mt-0.5 leading-snug break-words">${escapeHtml(item.vi)}</div>
+          </div>
+          <div class="flex items-center gap-0.5 shrink-0">
+            <button class="vocab-speak p-1.5 rounded-lg hover:bg-sky-50 text-slate-400 hover:text-sky-600" data-es="${escapeHtml(item.es)}" title="Nghe">
+              <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
+            </button>
+            <button class="vocab-del p-1.5 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600" data-id="${item.id}" title="Xóa">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </div>
+      `).join('');
+      refreshIcons();
+      list.querySelectorAll('.vocab-speak').forEach(b => b.addEventListener('click', () => speakSpanish(b.dataset.es)));
+      list.querySelectorAll('.vocab-del').forEach(b => b.addEventListener('click', () => {
+        state.vocab = state.vocab.filter(v => v.id !== b.dataset.id);
+        saveVocab();
+        renderVocab();
+      }));
+    }
+    $('addVocabForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const es = $('vocabEsInput').value.trim(), vi = $('vocabViInput').value.trim();
+      if (!es || !vi) return;
+      state.vocab.unshift({
+        id: 'v_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        es, vi,
+        page: (state.pdfDoc || state.isDemoMode) ? getActivePane().currentPage : null
+      });
+      $('vocabEsInput').value = '';
+      $('vocabViInput').value = '';
+      saveVocab();
+      renderVocab();
+      showToast('Đã lưu vào Sổ tay!');
+    });
+    $('vocabSearch').addEventListener('input', renderVocab);
+    $('exportAnkiBtn').addEventListener('click', () => {
+      if (state.vocab.length === 0) { showToast('Sổ tay đang trống!'); return; }
+      const tsv = state.vocab.map(v => `${v.es.replace(/\t|\n/g, ' ')}\t${v.vi.replace(/\t|\n/g, ' ')}`).join('\n');
+      const blob = new Blob([tsv], { type: 'text/tab-separated-values;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'spanish_vocab_anki.tsv';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Đã xuất file spanish_vocab_anki.tsv!');
+    });
+
+    function switchLeftTab(tab) {
+      state.leftTab = tab;
+      const isChat = tab === 'chat';
+      $('chatView').classList.toggle('hidden', !isChat);
+      $('vocabView').classList.toggle('hidden', isChat);
+      $('tabChatBtn').className = isChat
+        ? 'left-tab px-3 py-1.5 text-xs font-semibold rounded-t-lg border-b-2 border-[#C2410C] text-[#C2410C] flex items-center gap-1.5'
+        : 'left-tab px-3 py-1.5 text-xs font-medium rounded-t-lg border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-1.5';
+      $('tabVocabBtn').className = !isChat
+        ? 'left-tab px-3 py-1.5 text-xs font-semibold rounded-t-lg border-b-2 border-[#C2410C] text-[#C2410C] flex items-center gap-1.5'
+        : 'left-tab px-3 py-1.5 text-xs font-medium rounded-t-lg border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-1.5';
+      if (!isChat) renderVocab();
+    }
+    $('tabChatBtn').addEventListener('click', () => switchLeftTab('chat'));
+    $('tabVocabBtn').addEventListener('click', () => switchLeftTab('vocab'));
+
+    // ===== FLOATING TEXT SELECTION POPOVER =====
+    const popover = $('selectionPopover');
+    function hideSelectionPopover() { popover.classList.add('hidden'); }
+
+    document.addEventListener('mouseup', (e) => {
+      if (state.mode === 'snip' || popover.contains(e.target)) return;
+      if (!$('rightPane').contains(e.target)) { hideSelectionPopover(); return; }
+      setTimeout(() => {
+        const sel = window.getSelection();
+        const text = (sel?.toString() || '').trim();
+        if (!text) { hideSelectionPopover(); return; }
+        state.lastSelectionText = text;
+        const rect = sel.getRangeAt(0).getBoundingClientRect();
+        popover.style.left = `${Math.max(10, Math.min(window.innerWidth - 310, rect.left + rect.width / 2 - 140))}px`;
+        popover.style.top = `${Math.max(54, rect.top - 46)}px`;
+        popover.classList.remove('hidden');
+      }, 15);
+    });
+
+    popover.querySelectorAll('button[data-sel]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const text = state.lastSelectionText;
+        const action = btn.dataset.sel;
+        hideSelectionPopover();
+        if (!text) return;
+        if (action === 'speak') { speakSpanish(text); return; }
+        const p = getActivePane();
+        setAttachment({ text, sourceLabel: `Đoạn tô (trang ${p.currentPage})` });
+        if (action === 'lookup') sendChatMessage(QUICK_PROMPTS.lookup);
+        else if (action === 'hint') sendChatMessage(QUICK_PROMPTS.hint);
+        else if (action === 'sentences') sendChatMessage(QUICK_PROMPTS.sentences);
+        else $('chatInput').focus();
+      });
+    });
+
+    // ===== RESIZERS (Main AI/PDF + Split PDF A/B) =====
+    function wireHorizontalResizer(handleEl, containerEl, leftEl, rightEl, minPct, maxPct, onDoubleClick) {
+      let dragging = false;
+      handleEl.addEventListener('pointerdown', (e) => {
+        dragging = true;
+        handleEl.classList.add('dragging');
+        handleEl.setPointerCapture(e.pointerId);
+        document.body.style.userSelect = 'none';
+      });
+      window.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        const rect = containerEl.getBoundingClientRect();
+        const pct = Math.max(minPct, Math.min(maxPct, ((e.clientX - rect.left) / rect.width) * 100));
+        leftEl.style.width = `${pct}%`;
+        rightEl.style.width = `${100 - pct}%`;
+      });
+      window.addEventListener('pointerup', () => {
+        if (!dragging) return;
+        dragging = false;
+        handleEl.classList.remove('dragging');
+        document.body.style.userSelect = '';
+      });
+      handleEl.addEventListener('dblclick', onDoubleClick);
+    }
+
+    wireHorizontalResizer($('resizer'), $('workspace'), $('leftPane'), $('rightPane'), 20, 60, () => {
+      $('leftPane').style.width = '33.333%';
+      $('rightPane').style.width = '66.667%';
+      showToast('Đã đặt lại tỷ lệ 1/3 – 2/3');
+    });
+    $('resetSplitBtn').addEventListener('click', () => {
+      $('leftPane').style.width = '33.333%';
+      $('rightPane').style.width = '66.667%';
+      showToast('Đã đặt lại tỷ lệ 1/3 – 2/3');
+    });
+
+    wireHorizontalResizer($('pdfResizer'), $('pdfSplitContainer'), panes.A.el, panes.B.el, 22, 78, () => {
+      panes.A.el.style.width = '50%';
+      panes.B.el.style.width = '50%';
+      showToast('Đã chia đều 2 khung PDF 50/50');
+    });
+
+    // Mobile pane toggle
+    function showMobilePane(which) {
+      const showChat = which === 'chat';
+      $('leftPane').classList.toggle('pane-hidden-mobile', !showChat);
+      $('rightPane').classList.toggle('pane-hidden-mobile', showChat);
+      $('mobileTabChat').className = showChat
+        ? 'px-2.5 py-1 text-xs font-medium rounded-md bg-white text-slate-900 shadow-sm'
+        : 'px-2.5 py-1 text-xs font-medium rounded-md text-slate-600';
+      $('mobileTabPdf').className = !showChat
+        ? 'px-2.5 py-1 text-xs font-medium rounded-md bg-white text-slate-900 shadow-sm'
+        : 'px-2.5 py-1 text-xs font-medium rounded-md text-slate-600';
+    }
+    $('mobileTabChat').addEventListener('click', () => showMobilePane('chat'));
+    $('mobileTabPdf').addEventListener('click', () => showMobilePane('pdf'));
+    if (window.innerWidth <= 768) showMobilePane('pdf');
+
+    // ===== SETTINGS MODAL =====
+    function openSettingsModal() {
+      $('apiKeyInput').value = state.apiKey;
+      $('modelSelect').value = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b'].includes(state.model) ? state.model : 'custom';
+      $('customModelInput').value = state.customModel;
+      $('customModelInput').classList.toggle('hidden', $('modelSelect').value !== 'custom');
+      $('systemPromptInput').value = state.systemPrompt;
+      $('testApiResult').classList.add('hidden');
+      $('settingsModal').classList.remove('hidden');
+    }
+    function closeSettingsModal() { $('settingsModal').classList.add('hidden'); }
+    $('openSettingsBtn').addEventListener('click', openSettingsModal);
+    $('closeSettingsBtn').addEventListener('click', closeSettingsModal);
+    $('cancelSettingsBtn').addEventListener('click', closeSettingsModal);
+    $('modelSelect').addEventListener('change', (e) => $('customModelInput').classList.toggle('hidden', e.target.value !== 'custom'));
+    $('toggleKeyVisBtn').addEventListener('click', () => { const i = $('apiKeyInput'); i.type = i.type === 'password' ? 'text' : 'password'; });
+
+    $('saveSettingsBtn').addEventListener('click', () => {
+      state.apiKey = $('apiKeyInput').value.trim();
+      state.model = $('modelSelect').value;
+      state.customModel = $('customModelInput').value.trim();
+      state.systemPrompt = $('systemPromptInput').value.trim() || DEFAULT_SYSTEM_PROMPT;
+      storage.set('es_groq_api_key', state.apiKey);
+      storage.set('es_groq_model', state.model);
+      storage.set('es_groq_custom_model', state.customModel);
+      storage.set('es_system_prompt', state.systemPrompt);
+      updateApiBadge();
+      renderChat();
+      closeSettingsModal();
+      showToast('Đã lưu cài đặt Groq!');
+    });
+
+    $('testApiBtn').addEventListener('click', async () => {
+      const key = $('apiKeyInput').value.trim();
+      const box = $('testApiResult');
+      box.classList.remove('hidden');
+      if (!key) {
+        box.className = 'rounded-lg px-3 py-2 text-[11px] bg-amber-50 text-amber-800 border border-amber-200';
+        box.textContent = 'Bạn chưa nhập API Key.';
+        return;
+      }
+      box.className = 'rounded-lg px-3 py-2 text-[11px] bg-stone-100 text-slate-600';
+      box.textContent = 'Đang kiểm tra kết nối tới Groq...';
+      try {
+        const res = await fetch('https://api.groq.com/openai/v1/models', { headers: { 'Authorization': `Bearer ${key}` } });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        box.className = 'rounded-lg px-3 py-2 text-[11px] bg-emerald-50 text-emerald-800 border border-emerald-200';
+        box.textContent = `✅ Kết nối thành công! Truy cập được ${data.data?.length || 0} models trên Groq.`;
+      } catch (err) {
+        box.className = 'rounded-lg px-3 py-2 text-[11px] bg-rose-50 text-rose-800 border border-rose-200';
+        box.textContent = `❌ Lỗi kết nối: ${err.message}. Kiểm tra lại API Key.`;
+      }
+    });
+
+    function openImgPreview(src) {
+      $('imgPreviewFull').src = src;
+      $('imgPreviewModal').classList.remove('hidden');
+    }
+    $('closeImgPreviewBtn').addEventListener('click', () => $('imgPreviewModal').classList.add('hidden'));
+    $('imgPreviewModal').addEventListener('click', (e) => { if (e.target === $('imgPreviewModal')) $('imgPreviewModal').classList.add('hidden'); });
+
+    // Keyboard shortcuts
+    document.addEventListener('keydown', (e) => {
+      const tag = document.activeElement?.tagName;
+      const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+      if (e.key === 'Escape') {
+        if (!$('settingsModal').classList.contains('hidden')) closeSettingsModal();
+        else if (!$('imgPreviewModal').classList.contains('hidden')) $('imgPreviewModal').classList.add('hidden');
+        else if (state.mode === 'snip') setMode('select');
+        hideSelectionPopover();
+        return;
+      }
+      if (typing) return;
+      if ((state.pdfDoc || state.isDemoMode) && (e.key === 's' || e.key === 'S')) {
+        e.preventDefault();
+        setMode(state.mode === 'snip' ? 'select' : 'snip');
+      }
+    });
+
+    // Init
+    updateApiBadge();
+    renderChat();
+    renderVocab();
+    refreshIcons();
+  </script>
+  <script>
+    // PWA Service Worker & Install prompt
+    let deferredInstallPrompt = null;
+    const installBtn = document.getElementById('installPwaBtn');
+
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      if (installBtn) {
+        installBtn.classList.remove('hidden');
+        if (window.lucide) lucide.createIcons();
+      }
+    });
+
+    if (installBtn) {
+      installBtn.addEventListener('click', async () => {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice && choice.outcome === 'accepted' && typeof showToast === 'function') {
+          showToast('Đã cài đặt EspañolPDF Studio!');
+        }
+        deferredInstallPrompt = null;
+        installBtn.classList.add('hidden');
+      });
+    }
+
+    window.addEventListener('appinstalled', () => {
+      if (installBtn) installBtn.classList.add('hidden');
+      if (typeof showToast === 'function') showToast('App đã sẵn sàng trên màn hình chính!');
+    });
+  </script>
+</body>
+</html>
